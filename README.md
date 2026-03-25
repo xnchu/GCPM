@@ -32,58 +32,137 @@ The Fortran shared library (`gcpm_v24.so`) is compiled automatically during inst
 ```python
 from GCPM import gcpm_v24
 
-# Compute densities at x=3 RE on the SM x-axis, equatorial plane
-ne, nH, nHe, nO = gcpm_v24(3.0, 0.0, 0.0, 20150317, 12.0, kp=2.0)
+# Compute densities at x=4 RE on the SM x-axis, equatorial plane
+ne, nH, nHe, nO = gcpm_v24(
+    x=4.0, y=0.0, z=0.0,
+    time='2015-03-17T12:00', kp=1.0,
+)
 print(f"Electron density: {ne[0]:.1f} cm⁻³")
 ```
 
-### Native dipole coordinates
+### Radial density profile (vectorized)
+
+GCPM accepts arrays for batch computation. Here we compute densities along
+a radial line from 1.5 to 8 R_E in the equatorial noon sector:
 
 ```python
 import numpy as np
 
-# r=4 RE, MLT=12 (noon), latitude=0 (equator)
-ne, nH, nHe, nO = gcpm_v24.native(4.0, 12.0, 0.0, 20150317, 12.0, kp=2.0)
+r = np.arange(1.5, 8.5, 0.5)
+ne, nH, nHe, nO = gcpm_v24(r, np.zeros_like(r), np.zeros_like(r),
+                             time='2015-03-17T12:00', kp=2.0)
 ```
 
-### Plotting
+![Radial density profile](examples/figures/tutorial_radial_profile.png)
+
+### Native dipole coordinates
+
+An alternative interface using native dipole coordinates (`r`, MLT, SM latitude):
+
+```python
+# r=4 RE, MLT=12 (noon), latitude=0 (equator)
+ne, nH, nHe, nO = gcpm_v24.native(
+    r=4.0, amlt=12.0, alatr=0.0,
+    time='2015-03-17T12:00', kp=1.0,
+)
+```
+
+### Kp dependence — storm vs quiet plasmasphere
+
+Higher Kp shrinks the plasmapause and reduces densities at large L-shells:
+
+```python
+r = np.arange(2.0, 8.0, 0.2)
+for kp_val in [1.0, 3.0, 5.0, 7.0]:
+    ne, _, _, _ = gcpm_v24(r, np.zeros_like(r), np.zeros_like(r),
+                            time='2015-03-17T12:00', kp=kp_val)
+```
+
+![Kp dependence](examples/figures/tutorial_kp_dependence.png)
+
+### Built-in slice plots
+
+The package provides built-in equatorial and meridional slice plotters that
+create 2×2 panel plots of all four species:
 
 ```python
 from GCPM import plot_equator_slice, plot_meridian_slice
 
 # Equatorial slice
-fig = plot_equator_slice(20150317, 12.0, kp=2.0, Rmax=8.0, dR=0.5)
+fig = plot_equator_slice(time='2015-03-17T12:00', kp=2.0, Rmax=8.0, dR=0.5)
 fig.savefig("equatorial.png", dpi=150)
 
 # Meridional slice at MLT=12 (noon-midnight)
-fig = plot_meridian_slice(12.0, 20150317, 12.0, kp=2.0)
+fig = plot_meridian_slice(mlt=12.0, time='2015-03-17T12:00', kp=2.0)
 fig.savefig("meridional.png", dpi=150)
+```
+
+| Equatorial slice | Meridional slice |
+|:---:|:---:|
+| ![Equatorial](examples/figures/tutorial_equatorial_slice.png) | ![Meridional](examples/figures/tutorial_meridional_slice.png) |
+
+### More examples
+
+### Field-aligned density at constant L-shell
+
+Compute density along a dipole field line at L=3, where `r = L cos²(λ)`:
+
+```python
+import numpy as np
+
+L_shell = 3.0
+lat_deg = np.linspace(-60, 60, 61)
+lat_rad = np.deg2rad(lat_deg)
+r = L_shell * np.cos(lat_rad) ** 2  # dipole field line
+
+# Skip points inside the Earth
+mask = r >= 1.0
+ne, nH, nHe, nO = gcpm_v24.native(
+    r[mask], np.full(mask.sum(), 12.0), lat_rad[mask],
+    time='2015-03-17T12:00', kp=2.0,
+)
+```
+
+| Field-aligned profile (L=3) | Dawn-dusk asymmetry |
+|:---:|:---:|
+| ![Field-aligned](examples/figures/tutorial_field_aligned.png) | ![Dawn-dusk](examples/figures/tutorial_dawn_dusk.png) |
+
+The full tutorial (`examples/tutorial.py`) also demonstrates:
+
+- MLT scan at fixed radial distance
+- Latitude profiles at constant r
+- Ion composition fractions vs radial distance
+- Custom single-panel 2D visualizations
+
+Run the full tutorial:
+
+```bash
+python examples/tutorial.py
 ```
 
 ## API Reference
 
-### `gcpm_v24(x, y, z, date, ut, kp=1.0, verbose=False)`
+### `gcpm_v24(x, y, z, time, kp=1.0, verbose=False)`
 
 Compute plasma densities at SM Cartesian positions.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `x, y, z` | float or array | SM Cartesian coordinates (R_E) |
-| `date` | int | Date as `yyyymmdd` (year ≥ 2010 required by IRI-2020) |
-| `ut` | float | Universal Time in decimal hours |
+| `time` | datetime64, datetime, or str | UTC date/time (ISO-8601, e.g. `'2015-03-17T12:00'`) |
 | `kp` | float | Kp geomagnetic index (0–9, default 1.0) |
 
 **Returns:** `(ne, nH, nHe, nO)` — number densities in cm⁻³ as float32 arrays.
 
-### `gcpm_v24.native(r, amlt, alatr, date, ut, kp=1.0, verbose=False)`
+### `gcpm_v24.native(r, amlt, alatr, time, kp=1.0, verbose=False)`
 
 Same as above but in native dipole coordinates: `r` (R_E), `amlt` (MLT, 0–24 h), `alatr` (latitude, radians).
 
-### `plot_equator_slice(date, ut, kp=1.0, Rmax=10.0, dR=0.5, ...)`
+### `plot_equator_slice(time, kp=1.0, Rmax=10.0, dR=0.5, ...)`
 
 Generate a 2×2 panel plot of all four species in the equatorial plane.
 
-### `plot_meridian_slice(mlt, date, ut, kp=1.0, Rmax=8.0, dR=0.5, ...)`
+### `plot_meridian_slice(mlt, time, kp=1.0, Rmax=8.0, dR=0.5, ...)`
 
 Generate a 2×2 panel plot of all four species in a meridional plane at fixed MLT.
 
