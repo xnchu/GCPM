@@ -1,0 +1,54 @@
+[build-system]
+requires = ["setuptools>=61.0", "numpy"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "GCPM"
+dynamic = ["version"]
+description = "Python wrapper for the Global Core Plasma Model (GCPM v2.4) with IRI-2020"
+readme = "README.md"
+license = {file = "LICENSE"}
+requires-python = ">=3.8"
+authors = [
+    {name = "Xiangning Chu", email = "chuxiangning@gmail.com"},
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: BSD License",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Fortran",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Physics",
+]
+dependencies = [
+    "numpy",
+]
+
+[project.optional-dependencies]
+plot = ["matplotlib"]
+test = ["pytest", "matplotlib"]
+
+[project.urls]
+Homepage = "https://github.com/xnchu/GCPM"
+Repository = "https://github.com/xnchu/GCPM"
+"Bug Tracker" = "https://github.com/xnchu/GCPM/issues"
+
+[tool.setuptools.dynamic]
+version = {attr = "GCPM.__version__"}
+
+[tool.setuptools.packages.find]
+exclude = ["tests*"]
+
+[tool.setuptools.package-data]
+GCPM = [
+    "_native/gcpm_v24.so",
+    "_native/iri-2020/*.dat",
+    "_native/iri-2020/*.asc",
+]

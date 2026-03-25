@@ -1,0 +1,133 @@
+/*
+ * gcpm_core.c — C wrapper for GCPM v2.4 Python package
+ * Author: Xiangning Chu (chuxiangning_at_gmail.com)
+ */
+#include "gcpm_core.h"
+
+/* ------------------------------------------------------------------ */
+/* Data path bridge: Python sets path; IRI-2020 Fortran reads it back  */
+/* ------------------------------------------------------------------ */
+
+void setlibpath(const char *path) {
+    int l = strlen(path);
+    if (gcpm_lib_path == NULL) {
+        gcpm_lib_path = (char *) malloc(sizeof(char) * (l + 1));
+    } else {
+        gcpm_lib_path = (char *) realloc(gcpm_lib_path, sizeof(char) * (l + 1));
+    }
+    strcpy(gcpm_lib_path, path);
+}
+
+/* Called internally by IRI-2020 Fortran to discover data file location.
+   gfortran appends underscore: getlibpath_ satisfies CALL GETLIBPATH().
+   IRI-2020 constructs paths as TRIM(libpath)//'iri-2020/'//filename,
+   so libpath must point to the _native/ directory, not _native/iri-2020/. */
+void getlibpath_(char *libpath, int *lp, long int l) {
+    int len = strlen(gcpm_lib_path);
+    lp[0] = len;
+    strncpy(libpath, gcpm_lib_path, len);
+    int i;
+    for (i = len; i < (int)l; i++) {
+        libpath[i] = ' ';
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Internal helpers                                                     */
+/* ------------------------------------------------------------------ */
+
+static void _convert_pos(float *x, float *y, float *z, int n,
+                         float *r, float *amlt, float *alatr) {
+    int i;
+    float rho2;
+    for (i = 0; i < n; i++) {
+        rho2 = x[i]*x[i] + y[i]*y[i];
+        r[i] = sqrtf(rho2 + z[i]*z[i]);
+        amlt[i] = atan2f(-y[i], -x[i]) * 12.0f / (float)M_PI;
+        if (amlt[i] < 0.0f) amlt[i] += 24.0f;
+        alatr[i] = atanf(z[i] / sqrtf(rho2));
+    }
+}
+
+static void _build_itime(int year_i, int doy_i, float ut_i, int *itime) {
+    itime[0] = year_i * 1000 + doy_i;       /* yeardoy format */
+    itime[1] = (int)(ut_i * 3600000.0f);    /* milliseconds of day */
+}
+
+/* ------------------------------------------------------------------ */
+/* SM Cartesian interface                                               */
+/* ------------------------------------------------------------------ */
+
+void GCPM_v24(float *x, float *y, float *z,
+              int *year, int *doy, float *ut,
+              float *kp, int n,
+              float *ne, float *nH, float *nHe, float *nO,
+              int verbose) {
+
+    float *r    = (float *) malloc(sizeof(float) * n);
+    float *amlt = (float *) malloc(sizeof(float) * n);
+    float *alatr= (float *) malloc(sizeof(float) * n);
+
+    _convert_pos(x, y, z, n, r, amlt, alatr);
+
+    float tmp[4];
+    int itime[2];
+    int i;
+
+    for (i = 0; i < n; i++) {
+        if (verbose) {
+            printf("\rCalculating %6.2f%%", ((float)(100 * (i + 1))) / n);
+            fflush(stdout);
+        }
+        _build_itime(year[i], doy[i], ut[i], itime);
+
+        if (isfinite(alatr[i])) {
+            gcpm_v24_(itime, &r[i], &amlt[i], &alatr[i], &kp[i], tmp);
+            ne[i]  = tmp[0];
+            nH[i]  = tmp[1];
+            nHe[i] = tmp[2];
+            nO[i]  = tmp[3];
+        } else {
+            ne[i] = nH[i] = nHe[i] = nO[i] = NAN;
+        }
+    }
+    if (verbose) printf("\rCalculating %6.2f%%\n", 100.0f);
+
+    free(r);
+    free(amlt);
+    free(alatr);
+}
+
+/* ------------------------------------------------------------------ */
+/* Native dipole interface                                              */
+/* ------------------------------------------------------------------ */
+
+void GCPM_v24_native(float *r, float *amlt, float *alatr,
+                     int *year, int *doy, float *ut,
+                     float *kp, int n,
+                     float *ne, float *nH, float *nHe, float *nO,
+                     int verbose) {
+
+    float tmp[4];
+    int itime[2];
+    int i;
+
+    for (i = 0; i < n; i++) {
+        if (verbose) {
+            printf("\rCalculating %6.2f%%", ((float)(100 * (i + 1))) / n);
+            fflush(stdout);
+        }
+        _build_itime(year[i], doy[i], ut[i], itime);
+
+        if (isfinite(alatr[i])) {
+            gcpm_v24_(itime, &r[i], &amlt[i], &alatr[i], &kp[i], tmp);
+            ne[i]  = tmp[0];
+            nH[i]  = tmp[1];
+            nHe[i] = tmp[2];
+            nO[i]  = tmp[3];
+        } else {
+            ne[i] = nH[i] = nHe[i] = nO[i] = NAN;
+        }
+    }
+    if (verbose) printf("\rCalculating %6.2f%%\n", 100.0f);
+}

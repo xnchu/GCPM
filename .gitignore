@@ -1,0 +1,14 @@
+*.o
+*.so
+*.pyc
+__pycache__/
+*.egg-info/
+.DS_Store
+.pytest_cache/
+
+# Not pushed
+/src/
+/docs/
+/tests/test_outputs/
+*.ffs_lock
+*.ffs_db
