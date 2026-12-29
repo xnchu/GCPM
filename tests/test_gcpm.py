@@ -231,6 +231,28 @@ def test_plasmapause_search_converges_at_low_l_near_june_solstice():
     assert np.all(np.isfinite(ne)) and np.all(ne > 0), ne
 
 
+# (r, mlt, lat_deg, time, kp) -> (ne, nH, nHe, nO), one point per fresh process. On these
+# field lines the equatorial density is just below the IRI density at the foot of the
+# bridge, and the power law fitted between them has an exponent of 14 to 34. Its
+# coefficient overflowed single precision and the densities were inf or NaN (5 of 1,500
+# sample points at L 1.06 to 1.35). The last row is the point where this was first seen,
+# with the IRI-2020 default topside.
+STEEP_BRIDGE = [
+    ((1.09278046, 17.51592307, 21.00059283, '2009-01-10T03:00', 4.9),
+     (17679.29, 7460.711, 118.6236, 10099.96)),
+    ((1.20797867, 19.22810311, 13.88202028, '2009-01-10T03:00', 4.9),
+     (16851.96, 15853.19, 714.9954, 283.7789)),
+    ((1.05934772, 4.82270694, 12.55813916, '2020-09-10T22:00', 4.3),
+     (20322.1, 169.4141, 0.0, 20152.68)),
+    ((1.0579, 7.756, -13.458, '2019-12-20T20:00', 7.0), (308092.7, 1162.656, 0.0, 306930.0)),
+]
+
+
+@pytest.mark.parametrize('point, expected', STEEP_BRIDGE)
+def test_steep_field_aligned_bridge_is_finite(point, expected):
+    np.testing.assert_allclose(_native(*point)[:, 0], expected, rtol=1e-3)
+
+
 def test_polar_cap_call_at_other_time_has_no_effect():
     point = (4.0, 12, 0, '2014-03-17T12:00', 2.0)
     before = _native(*point)

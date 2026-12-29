@@ -10,8 +10,15 @@ c                       having to use hugh power-law function factors when the
 c                       topside fitted power-law was above equatorial density
 c                       at the equator.
 c
+c     The power law is returned as a density anref at a height href,
+c         density = anref*(href/height)**alpha + co
+c     It used to be returned as the coefficient dno = anref*href**alpha, which
+c     overflows real*4 when alpha is above about 11. alpha gets that large when
+c     the equatorial density is just below the IRI density at transh, and the
+c     density was then Infinity or NaN.
+c
 	subroutine iri_ps_bridge(rr,al,alatr,amlt,itime,eq_iri_ps_trough,
-     &		transh,rf2,alpha,dno,co,switchh,switchw,istat)
+     &		transh,rf2,alpha,anref,href,co,switchh,switchw,istat)
 c
 	real re,tot_delh,delh,rr,rstart,amltrad
 	real rsample1,rsample2
@@ -30,8 +37,7 @@ c
 	real diffr,delr,cosr1,alatr1,cosr2,alatr2
 	real ansample1,ansample2,rloc,rpos,rf2
 	real diffold,rlocold,an1old,an2old,dl,ahemisphere
-	real switchh,switchw
-	real*8 dno,dntransh,dtransh,dalpha
+	real switchh,switchw,anref,href
 	integer*4 itime(2)
 	integer istat,icount,iflag
 
@@ -125,10 +131,11 @@ d	  print *,'No bridge required, istat=-1 ',al,r2
 d      print *,'bridge=',ah1,ah2,eqh,transh,antransh
 d      print *,'      =',an1,an2,eq_iri_ps_trough
       alpha=-alog10(an1/an2)/alog10(ah1/ah2)
-      ano=an1*ah1**alpha
-d      print *,'intial alpha,ano:',alpha,ano
+      anref=an1
+      href=ah1
+d      print *,'intial alpha,anref,href:',alpha,anref,href
       
-      an3=ano*eqh**(-alpha)
+      an3=anref*(href/eqh)**alpha
 d      print *,'setup:',an3,eq_iri_ps_trough
 
 c set up use of switch term that will not function by default
@@ -139,8 +146,8 @@ c set up use of switch term that will not function by default
         if(an2.le.eq_iri_ps_trough) then
 d     print *,'inverse IRI-eq:'
           alpha=alog10(antransh/eq_iri_ps_trough)/alog10(transh/eqh)
-          ano=antransh*transh**alpha
-          dno=ano
+          anref=antransh
+          href=transh
 c co is not used by this fit, which passes through the equatorial density
 c on its own. It must be set, or the caller keeps the value of an earlier point.
           co=0.0
@@ -148,25 +155,25 @@ c on its own. It must be set, or the caller keeps the value of an earlier point.
 d      print *,'greater than or equal too'
           co=eq_iri_ps_trough - an3
           alpha=-alog10((an1-co)/(an2-co))/alog10(ah1/ah2)
-          ano=(an1-co)*ah1**alpha
-          dno=ano
+          anref=an1-co
+          href=ah1
         endif
       else
 d      print *,'less than'
-c  keep initial alpha and ano values
+c  keep initial alpha, anref and href values
 c  provide switch values that bring the bridge function to the equatorial
 c  density at the equator
         switchh=transh+(eqh-transh)/2.0
         switchw=(eqh-transh)/2.0
-        dno=ano
         co=0.0
       endif
         
       
-d	print *,'final=',dno,alpha,co
+d	print *,'final=',anref,href,alpha,co
 d	print *,'    =',ah1,ah2,eqh,an1,an2,eq_iri_ps_trough
 
 d	print *,dens_old,dens,delh,hs
-d	print *,'leaving iri_ps_bridge',alpha,ano,transh,switchh,switchw,co
+d	print *,'leaving iri_ps_bridge',alpha,anref,href,transh,switchh,
+d    &                  switchw,co
 	return
 	end

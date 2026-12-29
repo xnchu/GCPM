@@ -31,6 +31,14 @@
   the search stepped inward without finding a crossing. The term is now evaluated at the L the
   search is at. Other densities are unchanged, except within the plasmapause, where 1 of 720
   sample points changed by more than 0.1% (0.7%).
+- Densities are finite where the field-aligned bridge is steep. They were inf or NaN at 5 of 1,500
+  sample points at L 1.06 to 1.35 (on L-shells 1.11 to 1.28, at 380 to 1,330 km altitude), and at
+  `gcpm_v24.native(1.0579, 7.756, radians(-13.458), '2019-12-20T20:00', 7)` in 0.2.0. When the
+  equatorial density on a field line is just below the IRI density at the foot of the bridge, the
+  fitted power law has a large exponent (14 to 34 in these cases), and its coefficient
+  `(an1-co)*ah1**alpha` overflowed single precision. The bridge is now evaluated as
+  `anref*(href/height)**alpha + co`, the same function without the large coefficient. All other
+  densities agree with the previous ones to within 2×10⁻⁵ (rounding).
 
 ### Changed
 - The tutorial figures and the outputs in `examples/tutorial.ipynb` are regenerated with the

@@ -19,8 +19,8 @@ c
 	real ne_iri_ps_trough,aheight,alatr,transh,alpha
 	real outf(20,1000),oarr(100),eq_iri_ps_trough
 	real ano,co,along,eq_bridge,swtch1,switchon
-	real switchh,switchw
-	real*8 dno,rf2
+	real switchh,switchw,anref,href,pw
+	real*8 rf2
 	integer*4 itime(2),itime1_o,itime2_o,istat
 	data re/6371.0/
 	data amlt_o/-99.0/akp_o/-99.0/,al_o/-99.0/
@@ -55,7 +55,7 @@ c
 c  determine the height power law fit parameters that connect the
 c  topside ionosphere to the equatorial density along given L-shell
 	  call iri_ps_bridge(r,al,alatr,amlt,itime,eq_iri_ps_trough,
-     &		transh,rf2,alpha,dno,co,switchh,switchw,istat)
+     &		transh,rf2,alpha,anref,href,co,switchh,switchw,istat)
 	  if (istat.lt.0) then
 	    along=(amlt-12.0)*amltrad
 	    call iri_sm(alatr,along,r,itime,outf,oarr)
@@ -70,7 +70,7 @@ d     print *,'     ',r,alatr,along,ne_iri_ps_trough
 	  ahemisphere_o=ahemisphere
 	  itime1_o=itime(1)
 	  itime2_o=itime(2)
-d	print *,'ne_iri_ps_trough transh=',transh,alpha,dno,co,
+d	print *,'ne_iri_ps_trough transh=',transh,alpha,anref,href,co,
 d    &                  switchh,switchw,istat
 d      print *,'   >',r,al,alatr,amlt,itime,eq_iri_ps_trough
 	end if
@@ -86,9 +86,13 @@ c        swtchb=switchon(aheight,switchh,switchw)
              swtchb=(aheight-(switchh-switchw))/(2.0*switchw)
            endif
          endif
-	  eq_bridge=(dno*aheight**(-alpha) + co)*(1.0-swtchb) 
+c  The power law is anref*(href/aheight)**alpha. The limit of 50 keeps it
+c  finite well below href when alpha is large. That is below transh, where
+c  the bridge has no weight (swtch1 is zero there).
+	  pw=exp(amin1(alpha*alog(href/aheight),50.0))
+	  eq_bridge=(anref*pw + co)*(1.0-swtchb) 
      &                 + swtchb*eq_iri_ps_trough
-d      print *,'bridge ne=',eq_bridge,dno,aheight,alpha,co
+d      print *,'bridge ne=',eq_bridge,anref,href,aheight,alpha,co
 
 c  to call IRI or not to call IRI, that is the question...
 	  if (aheight.lt.1000.0) then
