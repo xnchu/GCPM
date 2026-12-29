@@ -209,8 +209,10 @@ def test_bridge_offset_is_not_kept_from_previous_point():
     # low L near solar minimum takes the bridge branch that does not use the offset
     point = (1.1846978741418568, 18.455952092416933, 7.00282747426646, '2009-01-10T03:00', 1.0)
     _native(2.0, 12, 0, T0, 2.0)
-    # 10018.78 is the value with the NeQuick topside (5150.83 with the IRI-2020 default)
-    np.testing.assert_allclose(_native(*point)[0], 10018.78, rtol=1e-3)
+    # 23402.47 is the value with the NeQuick topside and with the exponent of this branch
+    # corrected (10018.78 before the correction, 5150.83 with the IRI-2020 default
+    # topside). The equatorial density on this field line is 24188.
+    np.testing.assert_allclose(_native(*point)[0], 23402.47, rtol=1e-3)
 
 
 @pytest.mark.filterwarnings('ignore')
@@ -251,6 +253,21 @@ STEEP_BRIDGE = [
 @pytest.mark.parametrize('point, expected', STEEP_BRIDGE)
 def test_steep_field_aligned_bridge_is_finite(point, expected):
     np.testing.assert_allclose(_native(*point)[:, 0], expected, rtol=1e-3)
+
+
+def test_bridge_reaches_equatorial_density_where_it_rises_with_height():
+    # After sunset near solar minimum the equatorial density at the top of field lines
+    # below about L 1.17 is above the IRI density at their foot. The power law fitted for
+    # that case had the wrong sign of its exponent: it fell with height to
+    # antransh**2/eq at the equator instead of rising to eq, and the equatorial profile
+    # had a dip (12,100 cm-3 at L 1.16 between 17,800 at L 1.25 and 38,000 at L 1.10).
+    al = np.array([1.06, 1.08, 1.10, 1.12, 1.14, 1.16, 1.18, 1.20, 1.25])
+    ne = _native(al, np.full(al.size, 19.5), np.zeros(al.size), '2009-01-10T03:00', 4.9)[0]
+    assert np.all(np.diff(ne) < 0), ne
+    np.testing.assert_allclose(ne[[2, 5]], (101546.0, 34585.0), rtol=1e-3)
+    # one point per fresh process; 14232 cm-3 with the wrong sign
+    out = _native(1.1295, 19.36, 4.8, '2009-01-10T03:00', 4.9)[:, 0]
+    np.testing.assert_allclose(out, (47952.95, 38427.98, 1136.201, 8388.763), rtol=1e-3)
 
 
 def test_polar_cap_call_at_other_time_has_no_effect():

@@ -145,7 +145,12 @@ c set up use of switch term that will not function by default
       if (eq_iri_ps_trough .ge. an3) then
         if(an2.le.eq_iri_ps_trough) then
 d     print *,'inverse IRI-eq:'
-          alpha=alog10(antransh/eq_iri_ps_trough)/alog10(transh/eqh)
+c the power law through antransh at transh and the equatorial density at
+c eqh. With density = anref*(href/height)**alpha the exponent needs the minus
+c sign, as in the initial alpha above. Without it the density at eqh was
+c antransh**2/eq_iri_ps_trough instead of eq_iri_ps_trough. The density
+c rises with height on these field lines, so alpha is negative.
+          alpha=-alog10(antransh/eq_iri_ps_trough)/alog10(transh/eqh)
           anref=antransh
           href=transh
 c co is not used by this fit, which passes through the equatorial density

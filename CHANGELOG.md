@@ -39,6 +39,15 @@
   `(an1-co)*ah1**alpha` overflowed single precision. The bridge is now evaluated as
   `anref*(href/height)**alpha + co`, the same function without the large coefficient. All other
   densities agree with the previous ones to within 2×10⁻⁵ (rounding).
+- The field-aligned bridge reaches the equatorial density on field lines where the density rises
+  with height. This is the case when the equatorial density at the top of a field line is above the
+  IRI density at its foot: 18 of 1,500 sample points at L 1.06 to 1.35, most of them below L 1.2
+  after sunset near solar minimum. The exponent of the power law fitted for this case had the
+  wrong sign, so the density fell with height to `antransh**2/eq` at the equator instead of rising
+  to the equatorial density `eq`. On 2009-01-10T03:00 at 19.5 MLT the equatorial profile had a dip
+  to 12,100 cm⁻³ at L 1.16, between 38,000 at L 1.10 and 17,800 at L 1.25; it now falls steadily
+  (34,600 cm⁻³ at L 1.16). Densities on these field lines rise by up to a factor of 3.4 in the
+  sample, between about 350 km altitude and the equator. No other density changes.
 
 ### Changed
 - The tutorial figures and the outputs in `examples/tutorial.ipynb` are regenerated with the
