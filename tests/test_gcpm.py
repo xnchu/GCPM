@@ -127,25 +127,29 @@ def test_inside_earth_warns():
 
 T0 = '2015-03-17T12:00'
 
-# (r, mlt, lat_deg, time, kp) -> (ne, nH, nHe, nO). Each row was computed by the
-# library as released in 0.1.0, one point per fresh process, so the values do not
-# contain any effect of an earlier evaluation.
+# (r, mlt, lat_deg, time, kp) -> (ne, nH, nHe, nO). Each row was computed one point
+# per fresh process, so the values do not contain any effect of an earlier evaluation.
+# Rows without a remark are the values of the library as released in 0.1.0. Rows
+# marked "NeQuick" were recomputed on 2026-12-29, after iri_sm.for was changed to
+# select the NeQuick topside as the GCPM v2.4 distribution does: the IRI-2020 default
+# topside used until then made the field-aligned bridge too shallow, and the 0.1.0
+# values of these rows were higher by 0.3% to a factor of 25.
 PINNED = {
-    'inner plasmasphere, noon':     ((2.0, 12, 0, T0, 2.0), (5325.042, 4917.732, 380.6828, 26.62763)),
+    'inner plasmasphere, noon':     ((2.0, 12, 0, T0, 2.0), (5307.956, 4901.953, 379.4613, 26.54219)),  # NeQuick
     'inner plasmasphere, midnight': ((2.5, 0, 0, T0, 2.0), (2012.648, 1883.518, 119.0668, 10.06331)),
     'inner plasmasphere, L=4':      ((4.0, 12, 0, T0, 2.0), (118.5045, 113.9884, 3.923571, 0.5925225)),
     'plasmapause, dusk':            ((5.0, 18, 0, T0, 2.0), (24.23172, 23.56959, 0.5409695, 0.1211586)),
     'trough, night':                ((6.0, 1, 0, T0, 5.0), (0.3164465, 0.310118, 0.004746218, 0.001582232)),
-    'polar cap, north':             ((4.0, 12, 80, T0, 2.0), (3.533801, 3.516132, 0.0, 0.01766901)),
-    'polar cap, south':             ((3.0, 3, -80, T0, 4.0), (7.487924, 7.450484, 0.0, 0.03743966)),
-    'trough to cap transition':     ((2.0, 12, 72, T0, 2.0), (3993.87, 3688.518, 285.3805, 19.97116)),
+    'polar cap, north':             ((4.0, 12, 80, T0, 2.0), (2.981622, 2.966714, 0.0, 0.01490811)),  # NeQuick
+    'polar cap, south':             ((3.0, 3, -80, T0, 4.0), (6.914639, 6.880065, 0.0, 0.03457323)),  # NeQuick
+    'trough to cap transition':     ((2.0, 12, 72, T0, 2.0), (158.6089, 146.4824, 11.33334, 0.7931165)),  # NeQuick
     '300 km, equator':              ((1.047, 12, 0, T0, 2.0), (1533310., 40859.5, 0.0, 1492451.)),
-    '600 km, night':                ((1.094, 22, 40, T0, 2.0), (139530., 60648.47, 1770.186, 77111.34)),
-    '800 km, south':                ((1.1256, 8, -50, T0, 2.0), (40897.45, 31122.75, 1581.896, 8192.803)),
-    'mid latitude, south':          ((2.0, 15, -35, T0, 2.0), (1134.376, 1047.609, 81.09563, 5.672397)),
-    'field line, night':            ((2.2, 23, 30, T0, 2.0), (3181.85, 2954.993, 210.9476, 15.90971)),
+    '600 km, night':                ((1.094, 22, 40, T0, 2.0), (126336.9, 54913.91, 1602.808, 69820.15)),  # NeQuick
+    '800 km, south':                ((1.1256, 8, -50, T0, 2.0), (39385.0, 29971.79, 1523.396, 7889.823)),  # NeQuick
+    'mid latitude, south':          ((2.0, 15, -35, T0, 2.0), (1000.389, 923.8693, 71.51694, 5.002398)),  # NeQuick
+    'field line, night':            ((2.2, 23, 30, T0, 2.0), (1480.558, 1374.998, 98.15678, 7.403004)),  # NeQuick
     'solar minimum, south night':   ((1.8, 2, -40, '2009-01-10T03:00', 1.0),
-                                     (935.9951, 890.6263, 40.68703, 4.68172)),
+                                     (828.058, 787.9211, 35.99508, 4.141834)),  # NeQuick
     'storm':                        ((4.0, 20, 0, '2003-10-30T03:00', 8.0),
                                      (1.743686, 1.576984, 0.157983, 0.00871843)),
 }
@@ -205,7 +209,8 @@ def test_bridge_offset_is_not_kept_from_previous_point():
     # low L near solar minimum takes the bridge branch that does not use the offset
     point = (1.1846978741418568, 18.455952092416933, 7.00282747426646, '2009-01-10T03:00', 1.0)
     _native(2.0, 12, 0, T0, 2.0)
-    np.testing.assert_allclose(_native(*point)[0], 5150.83, rtol=1e-3)
+    # 10018.78 is the value with the NeQuick topside (5150.83 with the IRI-2020 default)
+    np.testing.assert_allclose(_native(*point)[0], 10018.78, rtol=1e-3)
 
 
 def test_polar_cap_call_at_other_time_has_no_effect():
@@ -215,6 +220,43 @@ def test_polar_cap_call_at_other_time_has_no_effect():
     after = _native(*point)
     np.testing.assert_array_equal(after, before)
     np.testing.assert_allclose(after[2], 5.076010, rtol=1e-3)
+
+
+# Electron density from the test output shipped with the GCPM v2.4 Fortran distribution
+# (gcpm_v24_meridian_00h_12h_kp1p0.bin, made by test2D_gcpm_V24_meridianal_slice.for with
+# IRI-2007: 2002 day 185, 12 UT, Kp 1; read from the copy in PyGCPM, commit 79c36ed).
+# (x, z) in Earth radii -> ne in cm-3, where x >= 0 is the MLT 12 half plane and x < 0
+# the MLT 0 half plane. IRI-2020 differs from IRI-2007, most of all in the height of
+# the F2 peak at night, so only rough agreement is expected.
+GCPM_V24_REFERENCE = {
+    (5, 2): 8.718, (5, 4): 6.305, (5, 6): 5.416, (3, 2): 34.810, (3, 3): 25.060,
+    (2, 2): 98.349, (8, 4): 1.639,
+    (-5, 2): 5.646, (-5, 4): 3.331, (-3, 2): 34.214, (-3, 3): 15.500, (-2, 2): 87.343,
+    (-8, 4): 0.781,
+}
+
+
+def test_field_aligned_density_matches_gcpm_v24_reference_output():
+    # With the IRI-2020 default topside (jf(29) true in iri_sm.for) these points were
+    # 160 to 17,000 times the reference. With NeQuick the day side is within 7% and the
+    # night side within a factor of 3.1.
+    xz = np.array(list(GCPM_V24_REFERENCE), dtype=float)
+    reference = np.array(list(GCPM_V24_REFERENCE.values()))
+    x, z = xz.T
+    ne = _native(np.hypot(x, z), np.where(x >= 0, 12.0, 0.0), np.degrees(np.arctan2(z, abs(x))),
+                 '2002-07-04T12:00', 1.0)[0]
+    ratio = ne / reference
+    assert np.all((ratio > 0.25) & (ratio < 4.0)), ratio
+    np.testing.assert_allclose(ne[x > 0], reference[x > 0], rtol=0.15)
+
+
+def test_density_falls_with_latitude_at_fixed_equatorial_distance():
+    # the tutorial meridional slice: no high-latitude lobes denser than the equator
+    from GCPM import gcpm_v24
+    for x in (5.0, -5.0):
+        ne, *_ = gcpm_v24([x] * 4, [0.0] * 4, [0.0, 2.0, 4.0, 6.0], T0, kp=2.0)
+        assert ne[0] > ne[2] > ne[3], ne
+        assert ne[1] < 1.5 * ne[0], ne
 
 
 @pytest.mark.parametrize('date', ['1946-06-01T12:00', '1957-12-31T23:59', '2027-12-01T00:00',

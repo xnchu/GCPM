@@ -27,13 +27,22 @@ c  /irioutput/ belong to. Read by ne_inner_ps to detect stale values.
 	data iri_initialized/.false./
 
 	data re/6371.0/,raddeg/57.295780/
-c  IRI-2020 defaults: all .true. except jf(4,5,6,12,21,23,30,33,35,39,40,47)
+c  IRI-2020 defaults (all .true. except jf(4,5,6,23,30,33,35,39,40,47)), with
+c  messages and ion drift off (12,21,34) and with jf(29)=.false.
+c
+c  jf(29) and jf(30) both .false. select the NeQuick topside, as in the GCPM
+c  v2.4 distribution (its jf(29),jf(30) for IRI-2007 are .false.,.false.).
+c  The IRI-2020 default, jf(29)=.true., is the IRI-cor2 topside, which IRI
+c  extends into its own plasmasphere model. Its density falls much more slowly
+c  with height near 400 km, where iri_ps_bridge and iri_ps_eq_bridge take the
+c  slope of their power laws, and GCPM densities along field lines above the
+c  ionosphere then come out up to 10**5 times too high.
 	data jf/
      &    .true.,.true.,.true.,.false.,.false.,.false.,  ! 1-6
      &    .true.,.true.,.true.,.true.,.true.,.false.,    ! 7-12 (12=no msgs)
      &    .true.,.true.,.true.,.true.,.true.,.true.,     ! 13-18
      &    .true.,.true.,.false.,.true.,.false.,.true.,   ! 19-24 (21=no drift,23=f)
-     &    .true.,.true.,.true.,.true.,.true.,.false.,    ! 25-30
+     &    .true.,.true.,.true.,.true.,.false.,.false.,   ! 25-30 (29=f,30=f NeQuick)
      &    .true.,.true.,.false.,.false.,.false.,.true.,  ! 31-36 (33=f,34=f no msgs,35=f)
      &    .true.,.true.,.false.,.false.,.true.,.true.,   ! 37-42 (39=f,40=f)
      &    .true.,.true.,.true.,.true.,.false.,.true.,    ! 43-48 (47=f)

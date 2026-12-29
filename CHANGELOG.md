@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Densities along field lines above the ionosphere were far too high: by a median factor of about
+  3,000 off the equator at L 6 to 15, and by up to 10⁵, against the test output shipped with the
+  GCPM v2.4 Fortran distribution (2002 day 185, 12 UT, Kp 1). In the tutorial meridional slice
+  (2015-03-17T12:00, Kp 2) the density at ρ = 5, z = 4 R_E was 65 cm⁻³ and is now 2.3 cm⁻³, below the
+  equatorial 18 cm⁻³. The cause was the IRI topside option. GCPM v2.4 calls IRI with the NeQuick
+  topside; this package called IRI-2020 with its default, the IRI-cor2 topside with IRI's own
+  plasmasphere extension, whose density falls much more slowly with height near 400 km. GCPM takes
+  the slope of its field-aligned power law from the IRI topside at that height, so the power law
+  carried ionospheric densities far out along the field line. `iri_sm.for` now selects NeQuick
+  (`jf(29)` false). Affected: all densities above the F2 peak. On the equator beyond L 2 the change
+  is below 0.1%. Sizes of the change in the pinned test points: −0.3% at L 2 on the equator, −4% to
+  −12% at 600 to 6,400 km altitude at mid latitudes, −8% to −16% in the polar cap, a factor of 2
+  lower at L 2.9 and 30° latitude at night, a factor of 25 lower in the trough to cap transition
+  at r = 2, and a factor of 2 higher at 1,200 km altitude at L 1.2 near solar minimum. With the fix,
+  568 points of the GCPM v2.4 output are reproduced with a median ratio of 0.98 (5th to 95th
+  percentile 0.67 to 1.24, extremes 0.43 and 3.1, the largest at night). The remaining difference
+  comes from IRI-2020 against IRI-2007, mainly the model for the height of the F2 peak, and at low
+  L on the equator from the order-dependence fixes of 0.2.0, which that output predates.
+
+### Changed
+- The tutorial figures and the outputs in `examples/tutorial.ipynb` are regenerated with the
+  NeQuick topside.
+
 ## [0.2.0] — 2026-12-29
 
 Densities from this version differ from 0.1.0 wherever 0.1.0 results depended on evaluation order.
