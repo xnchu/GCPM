@@ -137,7 +137,7 @@ def _validate_time(time: np.ndarray) -> None:
     if outside.size:
         message = (
             f"Date {outside[0]} is outside the supported range {first} to {last}, "
-            f"which is the range covered by the IRI-2020 solar index file."
+            f"which is the range covered by the IRI-2026 solar index file."
         )
         if date.size > 1:
             message += f" {outside.size} of the {date.size} times are outside this range."
@@ -145,7 +145,7 @@ def _validate_time(time: np.ndarray) -> None:
 
 
 def _warn_time(time: np.ndarray, stacklevel: int) -> None:
-    """Warn, once per call and reason, about dates for which IRI-2020 is less reliable."""
+    """Warn, once per call and reason, about dates for which IRI-2026 is less reliable."""
     date = time.astype("datetime64[D]").ravel()
 
     early = date[date < np.datetime64("2000-01-01")]
@@ -155,7 +155,7 @@ def _warn_time(time: np.ndarray, stacklevel: int) -> None:
             message = f"Year {year} is before 2000."
         else:
             message = f"{early.size} of the {date.size} times are before 2000, the earliest in {year}."
-        warnings.warn(f"{message} IRI-2020 model results may be less reliable.",
+        warnings.warn(f"{message} IRI-2026 model results may be less reliable.",
                       stacklevel=stacklevel + 1)
 
     measured_end = _last_measured_date()
@@ -166,7 +166,7 @@ def _warn_time(time: np.ndarray, stacklevel: int) -> None:
         else:
             dates = f"{late.size} of the {date.size} times, the latest on {late.max()}"
         warnings.warn(f"Measured Ap/F10.7 indices end on {measured_end}. "
-                      f"IRI-2020 is using predicted values for {dates}.",
+                      f"IRI-2026 is using predicted values for {dates}.",
                       stacklevel=stacklevel + 1)
 
 
@@ -244,7 +244,7 @@ def gcpm_v24(
         ISO-8601 (e.g., '2015-03-17T12:00'). A datetime or string without a
         time zone is taken as UTC; one with a time zone or UTC offset is
         converted to UTC. A datetime.date is midnight UTC of that day.
-        Must be within the range of the IRI-2020 solar index file
+        Must be within the range of the IRI-2026 solar index file
         (1958-01-01 to 2028-11-30 for the shipped file).
     kp : float or array-like, optional
         Planetary Kp geomagnetic index, 0-9 (default 1.0).
@@ -310,7 +310,7 @@ def _gcpm_v24_native(
         ISO-8601 (e.g., '2015-03-17T12:00'). A datetime or string without a
         time zone is taken as UTC; one with a time zone or UTC offset is
         converted to UTC. A datetime.date is midnight UTC of that day.
-        Must be within the range of the IRI-2020 solar index file
+        Must be within the range of the IRI-2026 solar index file
         (1958-01-01 to 2028-11-30 for the shipped file).
     kp : float or array-like, optional
         Planetary Kp geomagnetic index, 0-9 (default 1.0).

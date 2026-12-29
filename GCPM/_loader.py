@@ -25,9 +25,9 @@ _MAX_DATA_PATH_BYTES = 256 - len("iri-2026/") - len("mcsat11.dat")
 
 if len(_data_path) > _MAX_DATA_PATH_BYTES:
     raise ImportError(
-        f"GCPM is installed in a directory whose path is too long for IRI-2020. "
+        f"GCPM is installed in a directory whose path is too long for IRI-2026. "
         f"The path of its data directory, {_native_dir + os.sep}, has {len(_data_path)} bytes "
-        f"and IRI-2020 can use at most {_MAX_DATA_PATH_BYTES}. "
+        f"and IRI-2026 can use at most {_MAX_DATA_PATH_BYTES}. "
         f"Install GCPM in a directory with a shorter path."
     )
 
@@ -41,7 +41,7 @@ except OSError as e:
         f"or build manually with: make -C {_native_dir}"
     ) from e
 
-# Set the IRI-2020 data path
+# Set the IRI-2026 data path
 _setpath = _lib.setlibpath
 _setpath.restype  = None
 _setpath.argtypes = [ct.c_char_p]

@@ -9,7 +9,7 @@ equatorial plane and meridional planes for day 185 of 2002, 12:00 UT.
 
 Exact agreement is not expected, for two reasons:
 
-1. The reference was made with IRI-2007 and this package uses IRI-2020. That
+1. The reference was made with IRI-2007 and this package uses IRI-2026. That
    changes the ionosphere, most of all the height of the F2 peak at night, and
    with it the density along field lines, which GCPM ties to IRI at low altitude.
    The equatorial plane beyond L of about 2 does not depend on IRI.
@@ -20,9 +20,11 @@ Exact agreement is not expected, for two reasons:
    term is zero, so their output lacks the term everywhere.
 
 The tolerances below are set from the agreement measured when the tests were
-written and are wide enough for both effects. They are narrow enough to catch a
-wrong IRI option: with the IRI-2020 default topside instead of NeQuick, points
-off the equator were 160 to 17,000 times the reference.
+written, with the IRI-2020 build (irisub.for 2020.34). They hold unchanged for
+IRI-2026, because the densities are identical. They are wide enough for both
+effects and narrow enough to catch a wrong IRI option: with the IRI-2020 default
+topside instead of NeQuick, points off the equator were 160 to 17,000 times the
+reference.
 """
 import os
 

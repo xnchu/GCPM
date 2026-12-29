@@ -106,6 +106,30 @@
   and the reference data of the tests.
 
 ### Changed
+- The bundled ionosphere model is IRI-2026 in place of IRI-2020. Sources and data files come from
+  the iri2026 package (version 2026.1.0, <https://github.com/xnchu/iri2026>) and are in
+  `GCPM/_native/iri-2026/`; the README in that directory lists the local edits, which only make
+  IRI find its data files next to the library. IRI-2026 has one new data file,
+  `ibp_emp_coeffs.dat`, and no `irirtam.for`; the other 56 data files are the same, so the
+  supported dates do not change. `LICENSE-IRI.txt` is now part of the wheel and the source
+  distribution.
+- Densities do not change with IRI-2026. The IRI-2020 copy was already the version of September
+  2025 (`irisub.for` 2020.34), and with the NeQuick topside IRI-2026 returns the same electron
+  density, hmF2, Rz12 and F10.7. Compared point for point with the IRI-2020 build: 16,808 points
+  on 11 dates from 1958-01-01 to 2028-11-30 at Kp 0 to 9, in the ionosphere (80 to 3,000 km),
+  along field lines (L 1.5 to 7), in the equatorial plane (2 to 8 R_E), at high latitude and in
+  fine height profiles through 350, 1,000 and 3,000 km; no value of the four densities differs
+  in any region. The IRI-2026 in the library was also compared with the iri2026 package for 42
+  cases (profiles from 80 to 2,000 km): all outputs are equal to the last bit.
+- IRI no longer calculates three outputs that GCPM does not use: the spread-F probability
+  (`jf(28)`), the plasma bubble probability (`jf(38)`, new in IRI-2026) and the sporadic-E
+  probability (`jf(45)`, `jf(46)`). Densities are the same with and without them. Without the
+  spread-F probability a point takes about 10 ms in place of 38 ms (16,808 points as above), and
+  the test suite 90 s in place of 4 minutes.
+- The tutorial figures and the notebook outputs are regenerated. Six figures are identical; four
+  (equatorial slice, latitude profile, dawn-dusk, field-aligned) differ in a few pixels by at
+  most 4 of 255 grey levels, because the previous figures were made right after the topside fix and
+  before the later fixes listed under Fixed. The IRI-2020 build gives the same figures as the IRI-2026 build.
 - N-dimensional position arrays give densities of the same shape. They were flattened before.
 - Position arrays of the same size but different shapes are broadcast, or raise `ValueError` if that
   is not possible. They were flattened and paired in order before.

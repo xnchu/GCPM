@@ -1,6 +1,6 @@
 # GCPM — Global Core Plasma Model (Python)
 
-A Python wrapper for the **Global Core Plasma Model (GCPM) v2.4** with integrated **IRI-2020** ionosphere model. GCPM provides electron and ion number densities (e⁻, H⁺, He⁺, O⁺) in the plasmasphere and inner magnetosphere.
+A Python wrapper for the **Global Core Plasma Model (GCPM) v2.4** with integrated **IRI-2026** ionosphere model. GCPM provides electron and ion number densities (e⁻, H⁺, He⁺, O⁺) in the plasmasphere and inner magnetosphere.
 
 **GCPM website:** <https://plasmasphere.nasa.gov/models/>
 
@@ -38,7 +38,7 @@ The `FC` and `CC` environment variables are not used, because on many systems th
 that cannot build this library (Intel's `ifx`, for example). When building by hand, pass the
 compilers to make: `make -C GCPM/_native FC=gfortran-14 CC=gcc-14`.
 
-The path of the installed package must not be very long: IRI-2020 limits the path of
+The path of the installed package must not be very long: IRI-2026 limits the path of
 `GCPM/_native/` to 236 bytes, and importing GCPM from a longer one raises `ImportError`.
 
 ## Quick Start
@@ -195,12 +195,12 @@ cannot be broadcast raise `ValueError`.
 converted to UTC. A `datetime.date` is midnight UTC of that day. Times are truncated to milliseconds.
 Any other type, such as an integer, raises `TypeError`.
 
-**Date range:** `time` must be from 1958-01-01 to 2028-11-30, the range of the IRI-2020 solar index file
+**Date range:** `time` must be from 1958-01-01 to 2028-11-30, the range of the IRI-2026 solar index file
 shipped with the package; if any time is outside it the call raises `ValueError`, as it does for a Kp
 outside 0–9 or a `NaT`. Measured Ap/F10.7 indices end on 2026-07-28; later dates give one warning per
-call because IRI-2020 uses predicted values for them.
+call because IRI-2026 uses predicted values for them.
 
-The index files are `apf107.dat` and `ig_rz.dat` in `GCPM/_native/iri-2020/`, in the version of
+The index files are `apf107.dat` and `ig_rz.dat` in `GCPM/_native/iri-2026/`, in the version of
 2026-07-31 from <https://irimodel.org/indices/>. The IRI project replaces them about twice a year. To
 update, replace the two files; the package reads both dates from them, and no rebuild is needed.
 An update changes densities from a few months before the end of the old measured indices onwards,
@@ -222,11 +222,26 @@ Generate a 2×2 panel plot of all four species in the equatorial plane.
 
 Generate a 2×2 panel plot of all four species in a meridional plane at fixed MLT.
 
+## IRI settings
+
+GCPM calls IRI-2026 with the settings the IRI Working Group recommends, with these exceptions, set in
+`GCPM/_native/gcpm/iri_sm.for`:
+
+- Topside: NeQuick (`jf(29)` and `jf(30)` false), as in the GCPM v2.4 distribution, in place of the IRI
+  default IRI-cor2.
+- Switched off because GCPM does not use them: messages (`jf(34)`), ion drift (`jf(21)`), spread-F
+  probability (`jf(28)`), plasma bubble probability (`jf(38)`) and sporadic-E probability (`jf(45)`,
+  `jf(46)`). They do not affect the electron density.
+
+The IRI Working Group asks that settings other than the defaults be stated in publications.
+
 ## References
 
 - **GCPM:** Gallagher, D. L., P. D. Craven, and R. H. Comfort (2000), Global core plasma model, *J. Geophys. Res.*, 105(A8), 18819–18833, doi:10.1029/1999JA000241.
-- **IRI-2020:** Bilitza, D., et al. (2022), The International Reference Ionosphere model: A review and description of an updated model, *Advances in Space Research*, 69(3), 1560–1588, doi:10.1016/j.asr.2021.09.005.
+- **IRI-2026:** Bilitza, D., M. Pezzopane, V. Truhlik, D. Altadill, B. W. Reinisch, and A. Pignalberi (2022), The International Reference Ionosphere model: A review and description of an ionospheric benchmark, *Reviews of Geophysics*, 60(4), doi:10.1029/2022RG000792. IRI-2026 Fortran release: D. Bilitza and the COSPAR/URSI IRI Working Group, <https://irimodel.org/IRI-2026/>.
+- **IRI-2026 sources in this package:** from the iri2026 package, version 2026.1.0, <https://github.com/xnchu/iri2026>; see `GCPM/_native/iri-2026/README.md` for the local edits.
 
 ## License
 
-BSD 3-Clause License. See [LICENSE](LICENSE) for details.
+BSD 3-Clause License. See [LICENSE](LICENSE) for details. The IRI sources and data are covered by
+`GCPM/_native/iri-2026/LICENSE-IRI.txt`.

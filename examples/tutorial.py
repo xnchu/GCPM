@@ -2,7 +2,7 @@
 tutorial.py — Comprehensive Tutorial for the GCPM Python Package
 Author: Xiangning Chu (chuxiangning_at_gmail.com)
 
-Global Core Plasma Model (GCPM) v2.4 with IRI-2020
+Global Core Plasma Model (GCPM) v2.4 with IRI-2026
 ===================================================
 
 This tutorial demonstrates every feature of the GCPM Python wrapper.
@@ -21,7 +21,8 @@ Units:
     - Kp index: 0 to 9
 
 Requirements:
-    - IRI-2020 requires year >= 2010
+    - The date must be from 1958-01-01 to 2028-11-30, the range of the
+      IRI-2026 solar index file shipped with the package
     - Kp must be in [0, 9]
 
 Run this tutorial:

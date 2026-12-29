@@ -175,6 +175,10 @@ T0 = '2015-03-17T12:00'
 # select the NeQuick topside as the GCPM v2.4 distribution does: the IRI-2020 default
 # topside used until then made the field-aligned bridge too shallow, and the 0.1.0
 # values of these rows were higher by 0.3% to a factor of 25.
+# All values were generated with the IRI-2020 build (irisub.for 2020.34). The IRI-2026
+# build gives the same densities as that build to the last bit, checked on 2026-12-29
+# (16,808 points in all regions, 11 dates, 0 values differing), so they are IRI-2026
+# values as well.
 PINNED = {
     'inner plasmasphere, noon':     ((2.0, 12, 0, T0, 2.0), (5307.956, 4901.953, 379.4613, 26.54219)),  # NeQuick
     'inner plasmasphere, midnight': ((2.5, 0, 0, T0, 2.0), (2012.648, 1883.518, 119.0668, 10.06331)),
@@ -342,7 +346,7 @@ def test_polar_cap_call_at_other_time_has_no_effect():
 # (gcpm_v24_meridian_00h_12h_kp1p0.bin, made by test2D_gcpm_V24_meridianal_slice.for with
 # IRI-2007: 2002 day 185, 12 UT, Kp 1; read from the copy in PyGCPM, commit 79c36ed).
 # (x, z) in Earth radii -> ne in cm-3, where x >= 0 is the MLT 12 half plane and x < 0
-# the MLT 0 half plane. IRI-2020 differs from IRI-2007, most of all in the height of
+# the MLT 0 half plane. IRI-2026 differs from IRI-2007, most of all in the height of
 # the F2 peak at night, so only rough agreement is expected.
 GCPM_V24_REFERENCE = {
     (5, 2): 8.718, (5, 4): 6.305, (5, 6): 5.416, (3, 2): 34.810, (3, 3): 25.060,
@@ -946,7 +950,7 @@ def test_import_refuses_a_data_path_that_is_too_long(tmp_path, excess):
 
 
 def test_data_path_is_not_copied_past_the_fortran_variable():
-    # getlibpath_ is what IRI-2020 calls with a CHARACTER(512) variable and its length
+    # getlibpath_ is what IRI-2026 calls with a CHARACTER(512) variable and its length
     result = _run_python("""
 import ctypes as ct
 from GCPM._loader import _lib

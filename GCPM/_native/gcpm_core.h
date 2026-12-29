@@ -10,7 +10,7 @@
 #include <string.h>
 #include <math.h>
 
-/* Global path variable for IRI-2020 data files */
+/* Global path variable for IRI-2026 data files */
 char *gcpm_lib_path;
 
 /* Data path bridge */

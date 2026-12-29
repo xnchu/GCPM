@@ -5,7 +5,7 @@
 #include "gcpm_core.h"
 
 /* ------------------------------------------------------------------ */
-/* Data path bridge: Python sets path; IRI-2020 Fortran reads it back  */
+/* Data path bridge: Python sets path; IRI-2026 Fortran reads it back  */
 /* ------------------------------------------------------------------ */
 
 void setlibpath(const char *path) {
@@ -18,12 +18,12 @@ void setlibpath(const char *path) {
     strcpy(gcpm_lib_path, path);
 }
 
-/* Called internally by IRI-2020 Fortran to discover data file location.
+/* Called internally by IRI-2026 Fortran to discover data file location.
    gfortran appends underscore: getlibpath_ satisfies CALL GETLIBPATH().
-   IRI-2020 constructs paths as TRIM(libpath)//'iri-2020/'//filename,
-   so libpath must point to the _native/ directory, not _native/iri-2020/. */
+   IRI-2026 constructs paths as TRIM(libpath)//'iri-2026/'//filename,
+   so libpath must point to the _native/ directory, not _native/iri-2026/. */
 void getlibpath_(char *libpath, int *lp, long int l) {
-    /* l is the length of the Fortran CHARACTER variable (512 in IRI-2020).
+    /* l is the length of the Fortran CHARACTER variable (512 in IRI-2026).
        A longer path is cut to it, so that nothing is written past the
        variable; the Python loader refuses such paths before they get here.
        The length is read as int because gfortran before version 8 passes it

@@ -5,19 +5,24 @@
 #
 # WARNING: DO NOT RUN THIS TO "REFRESH" THE SOURCES.
 #
-# This script made the first version of gcpm/, xform/ and iri-2020/ (since
-# replaced by iri-2026/, which it did not make; see iri-2026/README.md) from the
-# original distributions in src/, which is not part of the repository. The
-# tracked files have been edited since, and the script has no step that
-# reproduces those edits. Running it overwrites the tracked files and undoes:
+# This script made the first version of gcpm/, xform/ and iri-2020/ from the
+# original distributions in src/, which is not part of the repository. It was
+# written for the IRI-2020 distribution. The directory iri-2020/ has since been
+# replaced by iri-2026/, which was made by hand from the iri2026 package (see
+# iri-2026/README.md) and not by this script; the directory names and the list
+# of IRI files below were changed to match it. The tracked files have been
+# edited since, and the script has no step that reproduces those edits. Running
+# it overwrites the tracked files and undoes:
 #   - the corrections to the GCPM sources in gcpm/ (see CHANGELOG.md: results
 #     that depended on the order of evaluation, the NeQuick topside option in
 #     iri_sm.for, the plasmapause search, the field-aligned bridge);
+#   - the edits to the IRI sources in iri-2026/ (see iri-2026/README.md);
 #   - the IRI index files apf107.dat and ig_rz.dat in iri-2026/, which are
 #     newer than those of the IRI-2020 distribution.
-# It is kept as a record of where the files came from and of the automatic
-# changes made to them. To run it anyway, pass --overwrite-tracked-sources and
-# compare the result with git afterwards (git diff).
+# It is kept as a record of where the first version of the files came from and
+# of the automatic changes made to them. To run it anyway, pass
+# --overwrite-tracked-sources and compare the result with git afterwards
+# (git diff).
 
 set -e
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -103,12 +108,12 @@ for f in "$SRC/xform/"*.FOR "$SRC/xform/"*.for; do
     [ -f "$f" ] && cp "$f" "$SCRIPT_DIR/xform/$(basename "$f")"
 done
 
-# --- IRI-2020 sources and data files ---
-echo "[3/3] Copying IRI-2020 sources and data files..."
+# --- IRI sources and data files (IRI-2020 when this script was used) ---
+echo "[3/3] Copying IRI sources and data files..."
 for f in $IRI_FILES; do
     fix_source "$SRC/iri-2026/$f" "$SCRIPT_DIR/iri-2026/$f"
 done
-# Copy IRI-2020 data files
+# Copy IRI data files
 cp "$SRC/iri-2026/"*.dat "$SCRIPT_DIR/iri-2026/"
 cp "$SRC/iri-2026/"*.asc "$SCRIPT_DIR/iri-2026/"
 
