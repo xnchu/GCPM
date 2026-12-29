@@ -77,6 +77,12 @@
   (`'2015-03-17T12:00:00.1234567890'`) is truncated to milliseconds. NumPy read it in a unit too
   fine for the date, and the model was evaluated for a date near 1970 without an error.
 
+- Importing GCPM from a directory with a very long path raises `ImportError` with the lengths.
+  IRI-2020 builds one file name in 256 characters, so the path of `GCPM/_native/` can have at
+  most 236 bytes. With a longer path the first density calculation ended the Python process
+  ("Cannot open file", with the name cut off).
+- The data path is no longer copied past the end of the 512-character Fortran variable that
+  receives it (`getlibpath_` in `gcpm_core.c`).
 - Wheels contain only what the package needs at run time: the Python files, `gcpm_v24.so` and the
   IRI data files (68 files). They also contained the 68 Fortran and C source files and makefiles.
 - A source distribution never contains a compiled `gcpm_v24.so` or object files. It took the

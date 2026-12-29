@@ -201,12 +201,16 @@ def _native(r, mlt, lat_deg, time, kp):
     return np.array(gcpm_v24.native(r, mlt, np.radians(lat_deg), time, kp=kp))
 
 
-def _run_python(code):
-    """Run code in a new interpreter, so that a crash cannot take pytest down."""
+def _run_python(code, package_root=None, cwd=None):
+    """
+    Run code in a new interpreter, so that a crash cannot take pytest down.
+
+    GCPM is imported from the directory above this one, or from package_root.
+    """
     env = dict(os.environ)
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    root = package_root or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     env['PYTHONPATH'] = os.pathsep.join([root, env.get('PYTHONPATH', '')])
-    return subprocess.run([sys.executable, '-c', code], env=env, timeout=120,
+    return subprocess.run([sys.executable, '-c', code], env=env, timeout=120, cwd=cwd,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
 
 
@@ -766,3 +770,84 @@ def test_plot_meridian_slice_saves_png():
     fig = plot_meridian_slice(12.0, '2015-06-01T12:00', kp=1.0, Rmax=6.0, dR=0.5)
     fig.savefig(outfile)
     assert os.path.exists(outfile)
+
+
+# IRI-2020 builds a file name in 256 characters from the data path, 'iri-2020/' and
+# 'mcsatNN.dat' (read_data_SD in irifun.for), so the data path can have 236 bytes.
+MAX_DATA_PATH_BYTES = 236
+
+
+def _link_package_at_data_path_length(tmp_path, length):
+    """
+    Link the package into a new directory so that its data path, <directory>/GCPM/_native/,
+    has the given length in bytes. Returns the directory.
+    """
+    package = importlib.util.find_spec('GCPM').submodule_search_locations[0]
+    base = str(tmp_path)
+    n = length - len(os.fsencode(base + os.sep)) - len(os.sep + 'GCPM' + os.sep + '_native' + os.sep)
+    if n < 1:
+        pytest.skip("the path of the temporary directory is too long for this test")
+    filler = ['d'] * n
+    for i in range(100, n - 1, 101):  # no directory name longer than 100 characters
+        filler[i] = os.sep
+    root = os.path.join(base, ''.join(filler))
+    os.makedirs(root)
+    try:
+        os.symlink(package, os.path.join(root, 'GCPM'))
+    except (OSError, NotImplementedError):
+        pytest.skip("symbolic links are not available")
+    assert len(os.fsencode(os.path.join(root, 'GCPM', '_native') + os.sep)) == length
+    return root
+
+
+def test_longest_allowed_data_path_works(tmp_path):
+    # the density needs all kinds of IRI data files, the one with the short buffer included
+    from GCPM import gcpm_v24
+    from GCPM._loader import _MAX_DATA_PATH_BYTES
+    assert _MAX_DATA_PATH_BYTES == MAX_DATA_PATH_BYTES
+    root = _link_package_at_data_path_length(tmp_path, MAX_DATA_PATH_BYTES)
+    result = _run_python("""
+import os
+from GCPM import gcpm_v24
+from GCPM._loader import _native_dir
+print(len(os.fsencode(_native_dir + os.sep)))
+print(repr(float(gcpm_v24(4.0, 0.0, 0.0, '2015-03-17T12:00', 2.0)[0][0])))
+""", package_root=root, cwd=str(tmp_path))
+    assert result.returncode == 0, result.stderr
+    length, ne = result.stdout.split()
+    assert int(length) == MAX_DATA_PATH_BYTES
+    assert float(ne) == float(gcpm_v24(4.0, 0.0, 0.0, '2015-03-17T12:00', 2.0)[0][0])
+
+
+@pytest.mark.parametrize('excess', [1, 400])
+def test_import_refuses_a_data_path_that_is_too_long(tmp_path, excess):
+    # One byte more and IRI could not open its mcsat file, which ended the process; beyond
+    # 512 bytes the path did not fit the Fortran variable it was copied into.
+    root = _link_package_at_data_path_length(tmp_path, MAX_DATA_PATH_BYTES + excess)
+    result = _run_python("import GCPM", package_root=root, cwd=str(tmp_path))
+    assert result.returncode == 1, (result.returncode, result.stderr)
+    assert "ImportError" in result.stderr
+    assert f"has {MAX_DATA_PATH_BYTES + excess} bytes" in result.stderr
+    assert f"at most {MAX_DATA_PATH_BYTES}" in result.stderr
+
+
+def test_data_path_is_not_copied_past_the_fortran_variable():
+    # getlibpath_ is what IRI-2020 calls with a CHARACTER(512) variable and its length
+    result = _run_python("""
+import ctypes as ct
+from GCPM._loader import _lib
+get = _lib.getlibpath_
+get.restype = None
+get.argtypes = [ct.c_char_p, ct.POINTER(ct.c_int), ct.c_long]
+for path in (b'/short/path/', b'x' * 512, b'x' * 513, b'x' * 5000):
+    _lib.setlibpath(path)
+    buffer = ct.create_string_buffer(b'#' * 1024, 1024)
+    n = ct.c_int(-1)
+    get(buffer, ct.byref(n), 512)
+    kept = min(len(path), 512)
+    assert n.value == kept, (len(path), n.value)
+    assert buffer.raw[:512] == path[:kept] + b' ' * (512 - kept), len(path)
+    assert buffer.raw[512:] == b'#' * 512, len(path)
+print("ok")
+""")
+    assert result.returncode == 0 and result.stdout.strip() == "ok", result.stderr

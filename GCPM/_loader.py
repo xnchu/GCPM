@@ -13,6 +13,24 @@ c_int_ptr   = np.ctypeslib.ndpointer(ct.c_int,   flags="C_CONTIGUOUS")
 _native_dir = os.path.join(os.path.dirname(__file__), "_native")
 _lib_path   = os.path.join(_native_dir, "gcpm_v24.so")
 
+# The data path handed to IRI-2020: _native/ (not _native/iri-2020/), because
+# IRI-2020 appends 'iri-2020/' and the file name itself.
+_data_path = os.fsencode(_native_dir + os.sep)
+
+# IRI-2020 builds one of its file names in a 256-character variable (filedata
+# in read_data_SD, irifun.for): the data path, 'iri-2020/' and 'mcsatNN.dat'.
+# A longer name is cut off without an error, the file is then not found, and
+# the Fortran run-time ends the process. So the path is checked here.
+_MAX_DATA_PATH_BYTES = 256 - len("iri-2020/") - len("mcsat11.dat")
+
+if len(_data_path) > _MAX_DATA_PATH_BYTES:
+    raise ImportError(
+        f"GCPM is installed in a directory whose path is too long for IRI-2020. "
+        f"The path of its data directory, {_native_dir + os.sep}, has {len(_data_path)} bytes "
+        f"and IRI-2020 can use at most {_MAX_DATA_PATH_BYTES}. "
+        f"Install GCPM in a directory with a shorter path."
+    )
+
 # Load shared library
 try:
     _lib = ct.CDLL(_lib_path)
@@ -23,12 +41,11 @@ except OSError as e:
         f"or build manually with: make -C {_native_dir}"
     ) from e
 
-# Set IRI-2020 data path: must point to _native/ (not _native/iri-2020/)
-# IRI-2020 internally appends 'iri-2020/' to find data files.
+# Set the IRI-2020 data path
 _setpath = _lib.setlibpath
 _setpath.restype  = None
 _setpath.argtypes = [ct.c_char_p]
-_setpath(ct.c_char_p((_native_dir + os.sep).encode("utf-8")))
+_setpath(ct.c_char_p(_data_path))
 
 # SM Cartesian interface: GCPM_v24
 _lib_gcpm_v24 = _lib.GCPM_v24

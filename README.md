@@ -38,6 +38,9 @@ The `FC` and `CC` environment variables are not used, because on many systems th
 that cannot build this library (Intel's `ifx`, for example). When building by hand, pass the
 compilers to make: `make -C GCPM/_native FC=gfortran-14 CC=gcc-14`.
 
+The path of the installed package must not be very long: IRI-2020 limits the path of
+`GCPM/_native/` to 236 bytes, and importing GCPM from a longer one raises `ImportError`.
+
 ## Quick Start
 
 ```python

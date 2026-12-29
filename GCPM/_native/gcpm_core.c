@@ -23,11 +23,18 @@ void setlibpath(const char *path) {
    IRI-2020 constructs paths as TRIM(libpath)//'iri-2020/'//filename,
    so libpath must point to the _native/ directory, not _native/iri-2020/. */
 void getlibpath_(char *libpath, int *lp, long int l) {
-    int len = strlen(gcpm_lib_path);
-    lp[0] = len;
-    strncpy(libpath, gcpm_lib_path, len);
+    /* l is the length of the Fortran CHARACTER variable (512 in IRI-2020).
+       A longer path is cut to it, so that nothing is written past the
+       variable; the Python loader refuses such paths before they get here.
+       The length is read as int because gfortran before version 8 passes it
+       as int and later versions as size_t. */
+    int capacity = (int)l;
+    int len = (gcpm_lib_path != NULL) ? (int)strlen(gcpm_lib_path) : 0;
     int i;
-    for (i = len; i < (int)l; i++) {
+    if (len > capacity) len = capacity;
+    lp[0] = len;
+    if (len > 0) memcpy(libpath, gcpm_lib_path, len);
+    for (i = len; i < capacity; i++) {
         libpath[i] = ' ';
     }
 }
