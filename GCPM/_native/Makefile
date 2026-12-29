@@ -8,7 +8,11 @@ else
     SHARED_FLAGS = -shared
 endif
 
-all: obj lib
+# obj and lib are not files. lib depends on obj so that the link waits for the
+# compile when make runs in parallel (make -j, or -j in MAKEFLAGS).
+.PHONY: all obj lib clean cleanobj
+
+all: lib
 
 obj:
 	cd iri-2020 && $(MAKE)
@@ -16,7 +20,7 @@ obj:
 	cd gcpm && $(MAKE)
 	gcc -c -fPIC gcpm_core.c -o gcpm_core.o
 
-lib:
+lib: obj
 	gfortran -fPIC -fno-automatic -ffree-line-length-none --std=legacy \
 	         $(SHARED_FLAGS) -lm -o gcpm_v24.so \
 	         gcpm_core.o iri-2020/*.o xform/*.o gcpm/*.o

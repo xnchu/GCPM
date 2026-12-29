@@ -16,6 +16,10 @@
 - Positions that are not finite return NaN in both interfaces. A NaN `amlt` crashed the interpreter.
 - When the plasmapause search does not converge, the point returns NaN. It used to end the Python
   process. Valid inputs can reach this, e.g. Kp 0, L 1.2, MLT 21.5 at 1986-06-21T00:00.
+- The native library builds with a parallel make (`make -j`, or `-j` in `MAKEFLAGS`). The link step
+  could start before the objects were compiled.
+- Wheels are tagged for the platform they were built on (`py3-none-<platform>`) instead of
+  `py3-none-any`, since they contain the compiled library.
 
 ### Changed
 - `gcpm_v24.native` wraps `amlt` into [0, 24) and no longer warns about values outside that range.

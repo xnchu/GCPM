@@ -4,8 +4,13 @@ Author: Xiangning Chu (chuxiangning_at_gmail.com)
 """
 import os
 import subprocess
-from setuptools import setup
+from setuptools import Distribution, setup
 from setuptools.command.build_py import build_py
+
+try:
+    from setuptools.command.bdist_wheel import bdist_wheel  # setuptools >= 70.1
+except ImportError:
+    from wheel.bdist_wheel import bdist_wheel
 
 
 class CustomBuild(build_py):
@@ -18,6 +23,32 @@ class CustomBuild(build_py):
         super().run()
 
 
+class BinaryDistribution(Distribution):
+    """
+    Mark the distribution as platform specific.
+
+    The package has no extension modules, so setuptools would treat it as
+    pure Python, but it contains gcpm_v24.so.
+    """
+
+    def has_ext_modules(self):
+        return True
+
+
+class PlatformWheel(bdist_wheel):
+    """
+    Tag the wheel py3-none-<platform>.
+
+    The library is loaded with ctypes, so the wheel depends on the platform
+    but not on the Python version or ABI.
+    """
+
+    def get_tag(self):
+        _, _, platform = super().get_tag()
+        return 'py3', 'none', platform
+
+
 setup(
-    cmdclass={'build_py': CustomBuild},
+    distclass=BinaryDistribution,
+    cmdclass={'build_py': CustomBuild, 'bdist_wheel': PlatformWheel},
 )
