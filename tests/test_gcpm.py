@@ -213,6 +213,24 @@ def test_bridge_offset_is_not_kept_from_previous_point():
     np.testing.assert_allclose(_native(*point)[0], 10018.78, rtol=1e-3)
 
 
+@pytest.mark.filterwarnings('ignore')
+def test_plasmapause_search_converges_at_low_l_near_june_solstice():
+    # check_crossing searched for the plasmapause with the seasonal and solar cycle term
+    # of the point's own L-shell, which is too large at low L. Near the June solstice at
+    # low solar activity it found no crossing and the point was NaN (110 of the 900
+    # points of a grid like the one below, at L up to 1.7).
+    out = _native(1.2, 21.5, 0.0, '1986-06-21T00:00', 0.0)[:, 0]
+    np.testing.assert_allclose(out, (6284.926, 5895.681, 262.7693, 126.476), rtol=1e-3)
+    al = np.array([1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8])
+    for date, kp in (('1986-06-21T00:00', 0.0), ('2019-06-21T12:00', 1.0)):
+        for mlt in (16.0, 18.0, 20.0, 21.5, 23.0):
+            ne = _native(al, np.full(al.size, mlt), np.zeros(al.size), date, kp)[0]
+            assert np.all(np.isfinite(ne)) and np.all(np.diff(ne) < 0), (date, kp, mlt, ne)
+    # on the same L-shells away from the equator
+    ne = _native([1.1, 1.1], [21.5, 21.5], [30.0, -30.0], '1986-06-21T00:00', 0.0)[0]
+    assert np.all(np.isfinite(ne)) and np.all(ne > 0), ne
+
+
 def test_polar_cap_call_at_other_time_has_no_effect():
     point = (4.0, 12, 0, '2014-03-17T12:00', 2.0)
     before = _native(*point)

@@ -179,14 +179,24 @@ c This routine checks to make sure that a8 is not beyond the point where
 c the inner plasmasphere and trough density models would cross were there
 c no plasmapause. If a8 is beyond that point, then the crossing point is
 c substituted for a8.
-      entry check_crossing(a8,am1,b1,x234,amlt,akp)
+c
+c x234 is the seasonal and solar cycle term of the inner plasmasphere at the
+c L-shell of the point, al. It falls off with L as exp(-(L-2)/1.5), and the
+c search below evaluates the inner plasmasphere at zl, not at al, so the term
+c is rescaled to zl there. Used unscaled, it is up to 1.9 times too large for
+c a point at low L: around the June solstice at low solar activity the inner
+c plasmasphere curve then stays below the trough curve at every zl, the
+c search finds no crossing and steps inward without end.
+      entry check_crossing(a8,am1,b1,x234,al,amlt,akp)
 
 d      print *,'initial crossing=',a8,am1,b1,amlt,akp
 c Determine where the inner plasmasphere plus plasmapause profile
 c intersects with the trough density profile.
       stepl=0.5
       zl=a8
-      a=10**(am1*zl+b1 + x234) !same calculation done in ne_inner_ps
+c x234 at zl. The limit of 80 keeps exp finite; al is below 37 in GCPM.
+      x234z=x234*exp(amin1((al-zl)/1.5,80.0))
+      a=10**(am1*zl+b1 + x234z) !same calculation done in ne_inner_ps
       b=pp_profile(zl,amlt,akp,a8)
       c=geosync_trough*zl**(-4.5)/2.0514092e-4
       diff=a*b - c
@@ -197,7 +207,8 @@ d     print *,'crossing:',zl,stepl,diff,a,b,c,geosync_trough,a8,akp,amlt
      &     (diff.gt.0.0).and.(stepl.lt.0.0)) stepl=-stepl/2.0
         zl=zl+stepl
 c same calculation done in ne_inner_ps
-        diff=10**(am1*zl+b1 + x234)*pp_profile(zl,amlt,akp,a8) 
+        x234z=x234*exp(amin1((al-zl)/1.5,80.0))
+        diff=10**(am1*zl+b1 + x234z)*pp_profile(zl,amlt,akp,a8) 
      &     -geosync_trough*zl**(-4.5)/2.0514092e-4
 d     print *,'crossing:',zl,stepl,diff
         icount=icount+1

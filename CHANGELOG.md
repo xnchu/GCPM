@@ -21,6 +21,16 @@
   percentile 0.67 to 1.24, extremes 0.43 and 3.1, the largest at night). The remaining difference
   comes from IRI-2020 against IRI-2007, mainly the model for the height of the F2 peak, and at low
   L on the equator from the order-dependence fixes of 0.2.0, which that output predates.
+- The plasmapause search converges on L-shells below about 1.8 near the June solstice. It returned
+  NaN there (it ended the process before 0.2.0), mostly for Kp below 3 at 15 to 24 MLT, when the
+  12-month sunspot number was below about 85 and the date within about 40 days of June 22; on
+  1986-06-21 at Kp 0 this was 28% of the points at L 1.05 to 1.9 and 15 to 24 MLT. The search
+  compared the trough with the inner plasmasphere using the seasonal and solar cycle term of the
+  point's own L-shell at every L it visited. That term falls off with L, so for a point at low L it
+  was up to 1.9 times too large, the inner plasmasphere curve stayed below the trough curve, and
+  the search stepped inward without finding a crossing. The term is now evaluated at the L the
+  search is at. Other densities are unchanged, except within the plasmapause, where 1 of 720
+  sample points changed by more than 0.1% (0.7%).
 
 ### Changed
 - The tutorial figures and the outputs in `examples/tutorial.ipynb` are regenerated with the

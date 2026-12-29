@@ -75,7 +75,7 @@ c	    along=along - (1.0-sign(1.0,(12.0-amlt)))*pi
 d     print *,'entering ne_eq_trough:',swtch1,aheight,transh
           ne_eq_trough_den=ne_eq_trough(al,amlt,akp)
 d     print *,'entering check_crossing:',ne_eq_trough_den
-          zl=check_crossing(a8,am1,b1,x234,amlt,akp)
+          zl=check_crossing(a8,am1,b1,x234,al,amlt,akp)
           diff=a8-zl
           offset=(0.0166513 
      &            - 0.0450188*diff)*(1.0-switchon(diff,0.3698744,0.05))
