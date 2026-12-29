@@ -43,9 +43,18 @@ Repository = "https://github.com/xnchu/GCPM"
 [tool.setuptools.dynamic]
 version = {attr = "GCPM.__version__"}
 
+[tool.setuptools]
+# Only the files listed under package-data go into a wheel. With the default
+# (true), everything MANIFEST.in names for the sdist would go in as well: the
+# Fortran and C sources and the makefiles.
+include-package-data = false
+
 [tool.setuptools.packages.find]
 include = ["GCPM*"]
+namespaces = false
 
+# What the installed package needs at run time: the compiled library and the
+# IRI data files.
 [tool.setuptools.package-data]
 GCPM = [
     "_native/gcpm_v24.so",

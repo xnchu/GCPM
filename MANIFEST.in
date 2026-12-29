@@ -1,5 +1,11 @@
+# Contents of the source distribution, besides the Python files.
 include LICENSE
 include README.md
+include CHANGELOG.md
+# Sources of the native library and the IRI data files it reads
 recursive-include GCPM/_native *.c *.h *.f *.f90 *.for *.FOR Makefile makefile
 recursive-include GCPM/_native/iri-2020 *.dat *.asc
-include GCPM/_native/gcpm_v24.so
+# Reference data of the tests
+recursive-include tests/data *.csv
+# Never build products: the library is compiled when the package is built
+global-exclude *.o *.so

@@ -77,6 +77,12 @@
   (`'2015-03-17T12:00:00.1234567890'`) is truncated to milliseconds. NumPy read it in a unit too
   fine for the date, and the model was evaluated for a date near 1970 without an error.
 
+- Wheels contain only what the package needs at run time: the Python files, `gcpm_v24.so` and the
+  IRI data files (68 files). They also contained the 68 Fortran and C source files and makefiles.
+- A source distribution never contains a compiled `gcpm_v24.so` or object files. It took the
+  library along when one had been built in the source tree. It now also contains `CHANGELOG.md`
+  and the reference data of the tests.
+
 ### Changed
 - N-dimensional position arrays give densities of the same shape. They were flattened before.
 - Position arrays of the same size but different shapes are broadcast, or raise `ValueError` if that
