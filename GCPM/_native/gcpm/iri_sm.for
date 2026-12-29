@@ -28,8 +28,12 @@ c  /irioutput/ belong to. Read by ne_inner_ps to detect stale values.
 
 	data re/6371.0/,raddeg/57.295780/
 c  IRI-2026 defaults (all .true. except jf(4,5,6,23,30,33,35,39,40,47)), with
-c  messages, ion drift and the plasma bubble probability off (34,21,38) and
-c  with jf(29)=.false.
+c  messages off (34), with jf(29)=.false., and with four outputs that GCPM
+c  does not read switched off: ion drift (21), spread-F probability (28),
+c  plasma bubble probability (38) and sporadic-E probability (45,46). The
+c  electron density, hmF2, Rz12 and F10.7 that IRI returns are the same with
+c  and without them; without the spread-F probability a call of IRI takes
+c  about a third less time.
 c
 c  jf(29) and jf(30) both .false. select the NeQuick topside, as in the GCPM
 c  v2.4 distribution (its jf(29),jf(30) for IRI-2007 are .false.,.false.).
@@ -43,10 +47,10 @@ c  ionosphere then come out up to 10**5 times too high.
      &    .true.,.true.,.true.,.true.,.true.,.true.,     ! 7-12
      &    .true.,.true.,.true.,.true.,.true.,.true.,     ! 13-18
      &    .true.,.true.,.false.,.true.,.false.,.true.,   ! 19-24 (21=no drift,23=f)
-     &    .true.,.true.,.true.,.true.,.false.,.false.,   ! 25-30 (29=f,30=f NeQuick)
+     &    .true.,.true.,.true.,.false.,.false.,.false.,  ! 25-30 (28=no spread-F,29=f,30=f NeQuick)
      &    .true.,.true.,.false.,.false.,.false.,.true.,  ! 31-36 (33=f,34=f no msgs,35=f)
      &    .true.,.false.,.false.,.false.,.true.,.true.,  ! 37-42 (38=no bubbles,39=f,40=f)
-     &    .true.,.true.,.true.,.true.,.false.,.true.,    ! 43-48 (47=f)
+     &    .true.,.true.,.false.,.false.,.false.,.true.,  ! 43-48 (45,46=no Es prob.,47=f)
      &    .true.,.true./                                 ! 49-50
 	data delh/1.0/
 c
