@@ -59,6 +59,10 @@ def _last_measured_date() -> np.datetime64:
     return np.datetime64(f"{year:04d}-{month:02d}-{day:02d}", "D")
 
 
+# a time of day, then "Z" or a UTC offset of hours and optionally minutes
+_UTC_OFFSET = re.compile(r"(.*[T ]\d\d[\d:.]*)(?:[Zz]|([+-])(\d\d)(?::?(\d\d))?)")
+
+
 def _parse_time_string(text: str) -> np.datetime64:
     """Convert an ISO-8601 string to datetime64; a UTC offset is applied, none means UTC."""
     text = text.strip()
@@ -68,10 +72,19 @@ def _parse_time_string(text: str) -> np.datetime64:
     text = re.sub(r"(:\d\d\.\d{3})\d+", r"\1", text)
     if not re.search(r"[Zz]$|[T ].*[+-]", text):
         return np.datetime64(text)
-    # fromisoformat accepts "Z", "+0200" and "+02" only from Python 3.11 on
-    text = re.sub(r"[Zz]$", "+00:00", text)
-    text = re.sub(r"([T ].*[+-]\d\d)(\d\d)?$", lambda m: f"{m[1]}:{m[2] or '00'}", text)
-    return _parse_time(_dt.datetime.fromisoformat(text))[()]
+    # The offset is split off here and the rest parsed like a string without
+    # one. NumPy's own handling of offsets is deprecated, and what
+    # datetime.fromisoformat accepts depends on the Python version: before 3.11
+    # it takes neither "Z", "+0200" or "+02" nor one or two decimals of a second.
+    match = _UTC_OFFSET.fullmatch(text)
+    if match is None or int(match[3] or 0) > 23 or int(match[4] or 0) > 59:
+        raise ValueError(
+            f"Invalid time string {text!r}: a UTC offset must follow a time of day "
+            f"and be Z, +hh, +hhmm or +hh:mm (or the same with -)."
+        )
+    local, sign, hours, minutes = match.groups()
+    offset = 60 * int(hours or 0) + int(minutes or 0)
+    return np.datetime64(local) - np.timedelta64(-offset if sign == "-" else offset, "m")
 
 
 def _parse_time(time: _TimeInput) -> np.ndarray:

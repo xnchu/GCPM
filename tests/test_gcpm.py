@@ -611,6 +611,12 @@ def test_time_types_are_equivalent():
         for time in ('2015-03-17T12:00:00.0009999999999', '2015-03-17T12:00:00.000999999999999Z'):
             assert _parse_time(time) == noon, time
         assert _parse_time('2015-03-17T12:00:00.1239999999') == noon + np.timedelta64(123, 'ms')
+        # any number of decimals goes with an offset, on every Python version
+        for time in ('2015-03-17T12:00:00.5Z', '2015-03-17T14:00:00.50+02:00',
+                     '2015-03-17T07:00:00.5000-0500', '2015-03-17 07:00:00.5-05'):
+            assert _parse_time(time) == noon + np.timedelta64(500, 'ms'), time
+        assert _parse_time('2015-03-17T17:45+05:45') == noon and _parse_time('2015-03-17T07-05') == noon
+        assert _parse_time('2015-03-17T23:30-01:00') == np.datetime64('2015-03-18T00:30')
         # a date without a time ends like a string with an offset, but has none
         for time in ('2015-03-17', dt.date(2015, 3, 17), np.datetime64('2015-03-17')):
             assert _parse_time(time) == np.datetime64('2015-03-17T00:00'), time
@@ -620,6 +626,17 @@ def test_time_types_are_equivalent():
         np.testing.assert_array_equal(aware, expected)
         np.testing.assert_array_equal(gcpm_v24(4.0, 0.0, 0.0, dt.date(2015, 3, 17), 2.0),
                                       gcpm_v24(4.0, 0.0, 0.0, '2015-03-17T00:00', 2.0))
+
+
+@pytest.mark.parametrize('time', ['20150317T120000Z', '2015-03-17Z', '2015-03-17T12:00 +02:00',
+                                  '2015-03-17T12:00+24:00', '2015-03-17T12:00+02:60',
+                                  '2015-03-17T12:00+02:00:30', '2015-03-17T12:00+2'])
+def test_malformed_time_strings_with_an_offset_raise(time):
+    from GCPM.gcpm_v24 import _parse_time
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(ValueError, match="time string"):
+            _parse_time(time)
 
 
 def test_time_arrays_are_equivalent():
