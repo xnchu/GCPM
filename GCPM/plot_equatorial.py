@@ -29,11 +29,14 @@ def plot_equator_slice(time, kp=1.0, Rmax=10.0, dR=0.5, zlog=True, cmap="jet", v
     kp : float, optional
         Planetary Kp index (default 1.0).
     Rmax : float, optional
-        Radial extent of plot in R_E (default 10.0). Must be greater than 1.
+        Half the width of the square plot in R_E (default 10.0). At least one
+        grid cell must have its centre outside the Earth (r >= 1 R_E). The
+        corner cells are the farthest out, so this needs Rmax greater than
+        1/sqrt(2) (about 0.71) and a dR that is small enough.
     dR : float, optional
         Grid spacing in R_E (default 0.5). The grid has a whole number of
-        cells from -Rmax to Rmax, so the spacing is adjusted if dR does not
-        divide 2 * Rmax.
+        cells from -Rmax to Rmax, so if dR does not divide 2 * Rmax the
+        spacing is the possible one closest to dR.
     zlog : bool, optional
         Use logarithmic color scale (default True).
     cmap : str, optional
@@ -49,7 +52,8 @@ def plot_equator_slice(time, kp=1.0, Rmax=10.0, dR=0.5, zlog=True, cmap="jet", v
     Raises
     ------
     ValueError
-        If Rmax or dR is not positive, or if no grid cell is outside the Earth.
+        If Rmax or dR is not positive, or if no grid cell has its
+        centre outside the Earth.
     """
     edges, centers = slice_grid(Rmax, dR)
     xc, yc = np.meshgrid(centers, centers)

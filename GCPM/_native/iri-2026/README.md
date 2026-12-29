@@ -33,6 +33,12 @@ the path of this directory: `getlibpath` (`../gcpm_core.c`) returns the path of 
 `irisub.for` also opens `messages.txt`, an output file, in the current directory. That statement is
 not edited. It is reached only with `jf(34)` true and `jf(12)` false, which GCPM does not use.
 
+In `irifun.for`, `APF` counts the 3-hourly ap values before the current day as `(is-1)*8`, as
+`APFMSIS` does. It was `is*8`, one day too many, so that from 1958-01-01T12 to 1958-01-02T12 the
+check for 13 available values passed and `AAP(0,...)`, outside the array, was read. In that interval
+`APF` now returns `IAP(1)=-5`, its existing answer for a date without enough history, and IRI leaves
+out the foF2 storm correction. The first time with 13 values is 1958-01-02T12.
+
 The other sources and all data files are unchanged.
 
 ## Compilation

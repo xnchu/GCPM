@@ -16,8 +16,8 @@ import pytest
 TIME = np.datetime64('2015-06-01T12:00')
 KP   = 1.0
 
-IRI_DIR = os.path.join(importlib.util.find_spec('GCPM').submodule_search_locations[0],
-                       '_native', 'iri-2026')
+PACKAGE_DIR = os.path.abspath(importlib.util.find_spec('GCPM').submodule_search_locations[0])
+IRI_DIR = os.path.join(PACKAGE_DIR, '_native', 'iri-2026')
 
 
 def _read_index_files():
@@ -209,13 +209,78 @@ def _run_python(code, package_root=None, cwd=None):
     """
     Run code in a new interpreter, so that a crash cannot take pytest down.
 
-    GCPM is imported from the directory above this one, or from package_root.
+    GCPM is the package that this process tests, which may be an installed one,
+    or the one in package_root. The working directory comes first on the path of
+    the new interpreter, so by default it is this directory, which has no GCPM.
     """
     env = dict(os.environ)
-    root = package_root or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    root = package_root or os.path.dirname(PACKAGE_DIR)
+    cwd = cwd or os.path.dirname(os.path.abspath(__file__))
     env['PYTHONPATH'] = os.pathsep.join([root, env.get('PYTHONPATH', '')])
     return subprocess.run([sys.executable, '-c', code], env=env, timeout=120, cwd=cwd,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+
+
+def test_new_interpreter_imports_the_package_under_test(tmp_path, monkeypatch):
+    import GCPM
+    decoy = tmp_path / 'GCPM'
+    decoy.mkdir()
+    (decoy / '__init__.py').write_text('')
+    monkeypatch.chdir(tmp_path)
+    code = "import GCPM; print(GCPM.__file__)"
+    for package_root, expected in ((None, GCPM.__file__), (str(tmp_path), decoy / '__init__.py')):
+        result = _run_python(code, package_root=package_root)
+        assert result.returncode == 0, result.stderr
+        assert os.path.samefile(result.stdout.strip(), expected)
+
+
+@pytest.mark.parametrize('version, found', [(None, 'no interface version'), (1, 'interface version 1')])
+def test_library_from_other_sources_is_refused(version, found):
+    # stands in for an old gcpm_v24.so: the same function names, None for 0.2.0 without a version
+    result = _run_python(f"""
+import ctypes
+import numpy
+version = {version}
+
+class OldLibrary:
+    def __init__(self, path):
+        def called(*args):
+            print('native code called')
+        self.setlibpath = self.GCPM_v24 = self.GCPM_v24_native = called
+        if version is not None:
+            def gcpm_abi_version():
+                return version
+            self.gcpm_abi_version = gcpm_abi_version
+
+ctypes.CDLL = OldLibrary
+try:
+    import GCPM
+except ImportError as error:
+    print(error)
+""")
+    assert result.returncode == 0 and 'SyntaxWarning' not in result.stderr, result.stderr
+    assert 'native code called' not in result.stdout
+    assert found in result.stdout and 'make -C' in result.stdout and 'pip install' in result.stdout
+
+
+def test_storm_indices_at_the_start_of_the_index_file():
+    # IRI's storm model needs the ap of the current 3 hours and the 12 before
+    import ctypes as ct
+    from GCPM import gcpm_v24
+    from GCPM._loader import _lib
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        gcpm_v24(1.05, 0.0, 0.0, T0)  # IRI reads the file at the first evaluation
+    ap = [int(record[i:i + 3]) for record in _records[:4] for i in range(9, 33, 3)]
+    for day in range(1, 5):
+        for hour in (0.0, 2.99, 3.0, 9.0, 11.99, 12.0, 15.0, 21.0, 23.99):
+            iap = (ct.c_int * 13)()
+            _lib.apf_(ct.byref(ct.c_int(day)), ct.byref(ct.c_float(hour)), iap)
+            available = (day - 1) * 8 + int(hour // 3) + 1
+            if available < 13:
+                assert iap[0] == -5, (day, hour)
+            else:
+                assert list(iap) == ap[available - 13:available], (day, hour)
 
 
 @pytest.mark.parametrize('seed', [None, 0, 1])
@@ -689,6 +754,67 @@ def test_one_bad_value_in_an_array_raises():
                 call(3.0, 0.0, 0.0, time)
 
 
+def _object_array(*items):
+    array = np.empty(len(items), dtype=object)
+    array[:] = items
+    return array
+
+
+@pytest.mark.parametrize('interface', ['cartesian', 'native'])
+def test_masked_time_and_kp_raise(interface):
+    from GCPM import gcpm_v24
+    call = gcpm_v24 if interface == 'cartesian' else gcpm_v24.native
+    masked = np.ma.masked
+    times = np.ma.array([T0, T0], dtype='datetime64[ms]', mask=[False, True])
+    for time in (masked, times, times[1:], [T0, masked], [[T0], [masked]], [times, times],
+                 (T0, np.ma.array(np.datetime64(T0), mask=True)), _object_array(T0, masked),
+                 np.ma.array([T0, T0], mask=[True, False])):
+        with pytest.raises(ValueError, match="^time must not contain masked"):
+            call(3.0, 0.0, 0.0, time)
+    kps = np.ma.array([2.0, 3.0], mask=[False, True])
+    for kp in (masked, kps, [2.0, masked], [[2.0], [masked]], [kps, [1.0, 1.0]], (kps, kps),
+               np.ma.array(2, mask=True), _object_array(2.0, masked), [_object_array(2.0, masked)]):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            with pytest.raises(ValueError, match="^kp must not contain masked"):
+                call(3.0, 0.0, 0.0, T0, kp=kp)
+
+
+@pytest.mark.parametrize('interface', ['cartesian', 'native'])
+def test_masked_positions_give_nan(interface):
+    from GCPM import gcpm_v24
+    call, point = (gcpm_v24, (3.0, 0.5, 0.2)) if interface == 'cartesian' else (
+        gcpm_v24.native, (3.0, 12.0, 0.2))
+    masked = np.ma.masked
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        expected = np.array(call(*point, T0))[:, 0]
+        for i, value in enumerate(point):
+            row = np.ma.array([value, value], mask=[False, True])
+            for position in (row, [value, masked], (value, np.ma.array(value, mask=True)),
+                             _object_array(value, masked), np.ma.array(_object_array(value, masked)),
+                             np.ma.array([value, 1e30], mask=[False, True])):
+                out = np.array(call(*point[:i], position, *point[i + 1:], T0))
+                np.testing.assert_array_equal(out[:, 0], expected)
+                assert out.shape == (4, 2) and np.all(np.isnan(out[:, 1]))
+            out = np.array(call(*point[:i], [row, [value, value]], *point[i + 1:], T0))
+            np.testing.assert_array_equal(np.isnan(out[0]), [[False, True], [False, False]])
+            assert np.all(np.isnan(call(*point[:i], masked, *point[i + 1:], T0)))
+
+
+@pytest.mark.parametrize('interface', ['cartesian', 'native'])
+def test_masked_arrays_without_masked_values_are_ordinary_arrays(interface):
+    from GCPM import gcpm_v24
+    call = gcpm_v24 if interface == 'cartesian' else gcpm_v24.native
+    x, time, kp = np.array([3.0, 4.0]), np.array([T0, T0], dtype='datetime64[m]'), np.array([2.0, 3.0])
+    expected = call(x, 0.0, 0.0, time, kp)
+    for mask in (np.ma.nomask, [False, False]):
+        out = call(np.ma.array(x, mask=mask), 0.0, 0.0, np.ma.array(time, mask=mask),
+                   np.ma.array(kp, mask=mask))
+        assert not any(isinstance(a, np.ma.MaskedArray) for a in out)
+        np.testing.assert_array_equal(out, expected)
+
+
 def test_shapes_that_do_not_broadcast_raise():
     from GCPM import gcpm_v24
     with pytest.raises(ValueError, match=r"x \(2,\), y \(3,\)"):
@@ -802,9 +928,11 @@ def test_plot_meridian_slice_saves_png(plt):
 
 
 @pytest.mark.parametrize('Rmax, dR, n', [(10.0, 0.5, 40), (8.0, 0.3, 53), (1.0, 0.3, 7),
-                                         (0.3, 0.1, 6), (5.0, 20.0, 1)])
+                                         (0.3, 0.1, 6), (5.0, 20.0, 1),
+                                         (2.0, 2.8, 2), (2.0, 3.0, 2), (2.0, 3.2, 1)])
 def test_slice_grid_centres_are_in_the_middle_of_the_cells(plt, Rmax, dR, n):
     # 8.0 and 0.3: dR does not divide 2 * Rmax. 0.3 and 0.1: 0.6 / 0.1 is just below 6.
+    # 2.0: the widths 4 and 2 are possible; 2.8 is closer to 2, and 3.0 is halfway.
     from GCPM._plot_utils import slice_grid
     edges, centers = slice_grid(Rmax, dR)
     assert len(centers) == n and len(edges) == n + 1
@@ -812,6 +940,14 @@ def test_slice_grid_centres_are_in_the_middle_of_the_cells(plt, Rmax, dR, n):
     np.testing.assert_allclose(np.diff(edges), 2 * Rmax / n, rtol=1e-12)
     np.testing.assert_allclose(centers, edges[:-1] + Rmax / n, rtol=0, atol=1e-12 * Rmax)
     np.testing.assert_allclose(centers, -centers[::-1], rtol=0, atol=1e-12 * Rmax)
+
+
+def test_slice_grid_has_the_width_closest_to_dR(plt):
+    from GCPM._plot_utils import slice_grid
+    for dR in np.linspace(0.13, 9.0, 500):
+        n = len(slice_grid(2.0, dR)[1])
+        possible = np.abs(4.0 / np.arange(1, 60) - dR)
+        assert abs(4.0 / n - dR) <= possible.min() + 1e-12, dR
 
 
 class _FakeModel:
@@ -884,9 +1020,10 @@ def test_plots_draw_a_species_that_is_zero_everywhere(plt, monkeypatch, zlog):
 
 
 @pytest.mark.parametrize('Rmax, dR, message', [
-    (0.9, 0.5, "Rmax must be greater than 1"),   # every cell is inside the Earth
-    (0.5, 0.1, "Rmax must be greater than 1"),
-    (5.0, 20.0, "Rmax must be greater than 1"),  # one cell, centred on the Earth
+    (0.9, 0.5, "use a smaller dR"),   # the corner cells of a finer grid are outside the Earth
+    (0.5, 0.1, r"Rmax must be greater than 1/sqrt\(2\)"),
+    (0.7, 0.01, r"Rmax must be greater than 1/sqrt\(2\)"),
+    (5.0, 20.0, "use a smaller dR"),  # one cell, centred on the Earth
     (0.0, 0.5, "Rmax must be a positive number"),
     (-3.0, 0.5, "Rmax must be a positive number"),
     (5.0, 0.0, "dR must be a positive number"),
@@ -907,6 +1044,18 @@ def test_plots_refuse_a_grid_with_nothing_to_show(plt, monkeypatch, Rmax, dR, me
     assert plt.get_fignums() == []
 
 
+def test_plots_accept_an_Rmax_below_1_if_the_corners_are_outside_the_earth(plt, monkeypatch):
+    import GCPM.plot_equatorial
+    import GCPM.plot_meridian
+    for module, args in ((GCPM.plot_equatorial, ()), (GCPM.plot_meridian, (12.0,))):
+        model = _FakeModel()
+        monkeypatch.setattr(module, 'gcpm_v24', model)
+        plot = getattr(module, 'plot_meridian_slice' if args else 'plot_equator_slice')
+        plot(*args, '2015-06-01T12:00', Rmax=0.9, dR=0.1)
+        (x, y, z), = model.calls
+        assert x.size > 0 and np.all(x**2 + y**2 + z**2 >= 1.0)
+
+
 # IRI-2026 builds a file name in 256 characters from the data path, 'iri-2026/' and
 # 'mcsatNN.dat' (read_data_SD in irifun.for), so the data path can have 236 bytes.
 MAX_DATA_PATH_BYTES = 236
@@ -917,7 +1066,6 @@ def _link_package_at_data_path_length(tmp_path, length):
     Link the package into a new directory so that its data path, <directory>/GCPM/_native/,
     has the given length in bytes. Returns the directory.
     """
-    package = importlib.util.find_spec('GCPM').submodule_search_locations[0]
     base = str(tmp_path)
     n = length - len(os.fsencode(base + os.sep)) - len(os.sep + 'GCPM' + os.sep + '_native' + os.sep)
     if n < 1:
@@ -928,7 +1076,7 @@ def _link_package_at_data_path_length(tmp_path, length):
     root = os.path.join(base, ''.join(filler))
     os.makedirs(root)
     try:
-        os.symlink(package, os.path.join(root, 'GCPM'))
+        os.symlink(PACKAGE_DIR, os.path.join(root, 'GCPM'))
     except (OSError, NotImplementedError):
         pytest.skip("symbolic links are not available")
     assert len(os.fsencode(os.path.join(root, 'GCPM', '_native') + os.sep)) == length

@@ -9407,7 +9407,9 @@ c-----------------------------------------------------------------------
         ihour=int(hour/3.)+1
         if(ihour.gt.8) ihour=8
 
-        if(is*8+ihour.lt.13) goto 21   ! less then 13 indices available	
+c GCPM: was is*8+ihour, which counts day IS as a whole day before itself
+c and let the code below read AAP(0,...) on the first two days of the file.
+        if((is-1)*8+ihour.lt.13) goto 21   ! less then 13 indices available
 
         j1=13-ihour
         do i=1,ihour

@@ -4,6 +4,10 @@
  */
 #include "gcpm_core.h"
 
+int gcpm_abi_version(void) {
+    return GCPM_ABI_VERSION;
+}
+
 /* ------------------------------------------------------------------ */
 /* Data path bridge: Python sets path; IRI-2026 Fortran reads it back  */
 /* ------------------------------------------------------------------ */

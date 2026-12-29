@@ -10,6 +10,14 @@
 #include <string.h>
 #include <math.h>
 
+/* Version of the interface between this library and _loader.py. Increase it here
+   and in _loader.py (_ABI_VERSION) when the arguments of an exported function or
+   the layout of the data directory change, because the symbol names do not show
+   such a change. Libraries up to GCPM 0.2.0 have no gcpm_abi_version.
+   2: time of day as int milliseconds (was float hours), data in iri-2026/. */
+#define GCPM_ABI_VERSION 2
+int gcpm_abi_version(void);
+
 /* Global path variable for IRI-2026 data files */
 char *gcpm_lib_path;
 

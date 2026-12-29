@@ -41,6 +41,10 @@ compilers to make: `make -C GCPM/_native FC=gfortran-14 CC=gcc-14`.
 The path of the installed package must not be very long: IRI-2026 limits the path of
 `GCPM/_native/` to 236 bytes, and importing GCPM from a longer one raises `ImportError`.
 
+After updating the sources of an editable install, run `pip install -e .` (or
+`make -C GCPM/_native`) again. Importing GCPM with a library from an older version raises
+`ImportError`.
+
 ## Quick Start
 
 ```python
@@ -183,7 +187,7 @@ Compute plasma densities at SM Cartesian positions.
 | `kp` | float or array | Kp geomagnetic index (0–9, default 1.0) |
 
 **Returns:** `(ne, nH, nHe, nO)` — number densities in cm⁻³ as float32 arrays. Positions that are not
-finite give NaN, as would a point where the model's plasmapause search failed to converge.
+finite or are masked (`numpy.ma`) give NaN, as would a point where the model's plasmapause search failed to converge.
 
 **Shapes:** the positions, `time` and `kp` are broadcast against each other with the NumPy rules, and
 the returned arrays have the broadcast shape. For example, `x` of shape `(3, 1)` and `time` of shape
@@ -197,7 +201,7 @@ Any other type, such as an integer, raises `TypeError`.
 
 **Date range:** `time` must be from 1958-01-01 to 2028-11-30, the range of the IRI-2026 solar index file
 shipped with the package; if any time is outside it the call raises `ValueError`, as it does for a Kp
-outside 0–9 or a `NaT`. Measured Ap/F10.7 indices end on 2026-07-28; later dates give one warning per
+outside 0–9, a `NaT`, or a masked `time` or `kp`. Measured Ap/F10.7 indices end on 2026-07-28; later dates give one warning per
 call because IRI-2026 uses predicted values for them.
 
 The index files are `apf107.dat` and `ig_rz.dat` in `GCPM/_native/iri-2026/`, in the version of

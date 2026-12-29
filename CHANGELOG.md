@@ -77,6 +77,17 @@
   (`'2015-03-17T12:00:00.1234567890'`) is truncated to milliseconds. NumPy read it in a unit too
   fine for the date, and the model was evaluated for a date near 1970 without an error.
 
+- Importing GCPM with a `gcpm_v24.so` built from older sources raises an `ImportError` that says how
+  to rebuild it. The time argument and the IRI data directory changed after 0.2.0 but the function
+  names did not, so an editable install that kept the 0.2.0 library ended the Python process or
+  evaluated noon as midnight. The library now reports an interface version (`gcpm_abi_version`).
+- Masked arrays (`numpy.ma`) are not read through their mask any more. A masked `time` or `kp` raises
+  `ValueError`, and a masked position gives NaN like one that is not finite, also inside lists and
+  object arrays. The data under the mask were used before.
+- IRI's storm correction no longer reads outside its table of ap indices from 1958-01-01T12:00 to
+  just before 1958-01-02T12:00, where fewer than 13 three-hourly values are available (`APF` in
+  `irifun.for`). It is now left out there, as it already was before 12:00 on the first day. Densities
+  in these 24 hours change, by -26% to +39% in a sample of 252 positions; all others are the same.
 - `GCPM/_native/populate.sh`, the script that first copied the Fortran sources from the original
   distributions, no longer damages the tracked sources. Run without its source directory it
   emptied `gcpm/gcpm_v24.for` before failing; it now checks all inputs before writing anything.
@@ -86,11 +97,12 @@
 - `plot_equator_slice` and `plot_meridian_slice` evaluate the model at the centres of the cells
   they draw. When `dR` did not divide `2 * Rmax`, the centres were off by up to half the difference
   between `dR` and the actual cell width (0.0009 R_E for `Rmax=8, dR=0.3`). The number of cells is
-  now the one that brings the width closest to `dR`. Plots with a `dR` that divides `2 * Rmax`,
+  now the one that brings the width closest to `dR` (for `Rmax=2, dR=2.8` two cells, not one). Plots with a `dR` that divides `2 * Rmax`,
   such as the tutorial's, do not change.
 - Both plot functions raise a `ValueError` that names `Rmax` and `dR` when no cell is outside the
-  Earth (`Rmax` below 1, for example) or when `Rmax` or `dR` is not positive. They failed with
-  "Invalid vmin or vmax". A species that is zero everywhere is drawn as an empty panel.
+  Earth or when `Rmax` or `dR` is not positive. They failed with "Invalid vmin or vmax". The message
+  asks for a smaller `dR` when the cells are too coarse, and for a larger `Rmax` when it is at most
+  1/√2 R_E, where even the corners of the grid are inside the Earth. A species that is zero everywhere is drawn as an empty panel.
 - Without matplotlib installed, only the plot tests are skipped. The whole of `tests/test_gcpm.py`
   was skipped.
 - Importing GCPM from a directory with a very long path raises `ImportError` with the lengths.
@@ -108,8 +120,9 @@
 ### Changed
 - The bundled ionosphere model is IRI-2026 in place of IRI-2020. Sources and data files come from
   the iri2026 package (version 2026.1.0, <https://github.com/xnchu/iri2026>) and are in
-  `GCPM/_native/iri-2026/`; the README in that directory lists the local edits, which only make
-  IRI find its data files next to the library. IRI-2026 has one new data file,
+  `GCPM/_native/iri-2026/`; the README in that directory lists the local edits: IRI finds
+  its data files next to the library, and `APF` checks the length of the ap history correctly (see
+  Fixed). IRI-2026 has one new data file,
   `ibp_emp_coeffs.dat`, and no `irirtam.for`; the other 56 data files are the same, so the
   supported dates do not change. `LICENSE-IRI.txt` is now part of the wheel and the source
   distribution.

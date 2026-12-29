@@ -41,6 +41,39 @@ except OSError as e:
         f"or build manually with: make -C {_native_dir}"
     ) from e
 
+# The interface this file is written for: GCPM_ABI_VERSION in gcpm_core.h
+_ABI_VERSION = 2
+
+
+def _check_abi_version(lib):
+    """
+    Raise ImportError if the library was built from other sources than this file expects.
+
+    An editable install keeps an old gcpm_v24.so when the sources are updated.
+    Its functions have the same names but take other arguments, so calling them
+    gives wrong densities or ends the process.
+    """
+    try:
+        get_version = lib.gcpm_abi_version
+    except AttributeError:  # GCPM 0.2.0 and before
+        found = "no interface version"
+    else:
+        get_version.restype = ct.c_int
+        get_version.argtypes = []
+        version = get_version()
+        if version == _ABI_VERSION:
+            return
+        found = f"interface version {version}"
+    raise ImportError(
+        f"The GCPM shared library at {_lib_path} does not match the Python code: it has "
+        f"{found}, and version {_ABI_VERSION} is needed. It was probably built before GCPM was "
+        f"updated. Rebuild it with: make -C {_native_dir} "
+        f"or reinstall the package from its source directory with: pip install -e ."
+    )
+
+
+_check_abi_version(_lib)  # before any other call into the library
+
 # Set the IRI-2026 data path
 _setpath = _lib.setlibpath
 _setpath.restype  = None

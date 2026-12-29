@@ -14,6 +14,7 @@ import os
 import re
 import threading
 import warnings
+from collections.abc import Sequence as _SequenceABC
 from typing import Callable, Dict, List, Sequence, Tuple, Union
 
 import numpy as np
@@ -57,6 +58,37 @@ def _last_measured_date() -> np.datetime64:
     yy, month, day = int(last[0:3]), int(last[3:6]), int(last[6:9])
     year = yy + (1900 if yy >= 58 else 2000)  # the file starts in 1958
     return np.datetime64(f"{year:04d}-{month:02d}-{day:02d}", "D")
+
+
+def _has_masked(value) -> bool:
+    """Whether an array-like has a masked element (numpy.ma), at any level of nesting."""
+    if isinstance(value, np.ndarray):
+        if np.ma.is_masked(value):
+            return True
+        return value.dtype.kind == "O" and any(_has_masked(v) for v in np.ma.getdata(value).flat)
+    if isinstance(value, _SequenceABC) and not isinstance(value, (str, bytes)):
+        return any(_has_masked(v) for v in value)
+    return False
+
+
+def _reject_masked(name: str, value) -> None:
+    """Raise ValueError if value has a masked element; np.asarray would use the data under the mask."""
+    if _has_masked(value):
+        raise ValueError(f"{name} must not contain masked values.")
+
+
+def _position_array(value: ArrayLike) -> np.ndarray:
+    """Convert a position to a plain array, with NaN for masked elements."""
+    if not _has_masked(value):
+        return np.asarray(value)
+    if isinstance(value, np.ndarray):
+        data, mask = np.ma.getdata(value), np.ma.getmaskarray(value)
+        if data.dtype.kind == "O":
+            mask = mask | np.array([_has_masked(v) for v in data.flat], dtype=bool).reshape(mask.shape)
+        array = np.full(data.shape, np.nan)
+        array[~mask] = data[~mask]
+        return array
+    return np.asarray([_position_array(v) for v in value])
 
 
 # a time of day, then "Z" or a UTC offset of hours and optionally minutes
@@ -207,6 +239,8 @@ def _prepare_inputs(
     Returns the three positions, year, doy, ms and Kp as C-contiguous arrays of
     the broadcast shape (at least 1-D), in the order the C layer takes them.
     """
+    _reject_masked("time", time)
+    _reject_masked("kp", kp)
     time = _parse_time(time)
     _validate_time(time)
     kp = _parse_kp(kp)
@@ -269,18 +303,18 @@ def gcpm_v24(
     ne, nH, nHe, nO : numpy.ndarray (float32)
         Electron, H+, He+, O+ number densities in cm^-3, in arrays of the
         broadcast shape of the inputs, or of shape (1,) if all are scalars.
-        NaN where the position is not finite, or if the model's plasmapause
-        search should fail to converge.
+        NaN where a position is not finite or is masked (numpy.ma), or if the
+        model's plasmapause search should fail to converge.
 
     Raises
     ------
     ValueError
-        If any time or kp is out of the valid range, if a time is NaT, or if
-        the inputs cannot be broadcast against each other.
+        If any time or kp is out of the valid range or masked, if a time is
+        NaT, or if the inputs cannot be broadcast against each other.
     TypeError
         If time or kp is not of a supported type.
     """
-    positions = {name: np.asarray(a).astype("float32")
+    positions = {name: _position_array(a).astype("float32")
                  for name, a in (("x", x), ("y", y), ("z", z))}
     inputs = _prepare_inputs(positions, time, kp, stacklevel=2)
 
@@ -335,22 +369,22 @@ def _gcpm_v24_native(
     ne, nH, nHe, nO : numpy.ndarray (float32)
         Electron, H+, He+, O+ number densities in cm^-3, in arrays of the
         broadcast shape of the inputs, or of shape (1,) if all are scalars.
-        NaN where the position is not finite, or if the model's plasmapause
-        search should fail to converge.
+        NaN where a position is not finite or is masked (numpy.ma), or if the
+        model's plasmapause search should fail to converge.
 
     Raises
     ------
     ValueError
-        If any time or kp is out of the valid range, if a time is NaT, or if
-        the inputs cannot be broadcast against each other.
+        If any time or kp is out of the valid range or masked, if a time is
+        NaT, or if the inputs cannot be broadcast against each other.
     TypeError
         If time or kp is not of a supported type.
     """
     with np.errstate(invalid="ignore"):  # inf wraps to NaN
-        _amlt = np.asarray(np.mod(np.asarray(amlt).astype("float64"), 24.0)).astype("float32")
+        _amlt = np.asarray(np.mod(_position_array(amlt).astype("float64"), 24.0)).astype("float32")
     _amlt[_amlt >= 24.0] = 0.0  # float32 rounding of values just below 24
-    positions = {"r": np.asarray(r).astype("float32"), "amlt": _amlt,
-                 "alatr": np.asarray(alatr).astype("float32")}
+    positions = {"r": _position_array(r).astype("float32"), "amlt": _amlt,
+                 "alatr": _position_array(alatr).astype("float32")}
     inputs = _prepare_inputs(positions, time, kp, stacklevel=2)
 
     _r, _, _alatr = inputs[:3]
