@@ -3,12 +3,11 @@ plot_meridian.py — meridional/MLT slice visualization for GCPM package
 Author: Xiangning Chu (chuxiangning_at_gmail.com)
 """
 
-import matplotlib.colors as mcolors
 import matplotlib.pyplot as plt
 import numpy as np
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 
-from ._plot_utils import plot_earth_rz
+from ._plot_utils import color_norm, plot_earth, require_cells_outside_earth, slice_grid
 from .gcpm_v24 import gcpm_v24
 
 _SPECIES = [
@@ -32,9 +31,11 @@ def plot_meridian_slice(mlt, time, kp=1.0, Rmax=8.0, dR=0.5, zlog=True, cmap="je
     kp : float, optional
         Planetary Kp index (default 1.0).
     Rmax : float, optional
-        Radial extent of plot in R_E (default 8.0).
+        Radial extent of plot in R_E (default 8.0). Must be greater than 1.
     dR : float, optional
-        Grid spacing in R_E (default 0.5).
+        Grid spacing in R_E (default 0.5). The grid has a whole number of
+        cells from -Rmax to Rmax, so the spacing is adjusted if dR does not
+        divide 2 * Rmax.
     zlog : bool, optional
         Use logarithmic color scale (default True).
     cmap : str, optional
@@ -46,15 +47,18 @@ def plot_meridian_slice(mlt, time, kp=1.0, Rmax=8.0, dR=0.5, zlog=True, cmap="je
     -------
     fig : matplotlib.figure.Figure
         Figure with 2x2 panel layout (ne, nH, nHe, nO).
+
+    Raises
+    ------
+    ValueError
+        If Rmax or dR is not positive, or if no grid cell is outside the Earth.
     """
-    nR = int(2 * Rmax / dR)
-    edges   = np.linspace(-Rmax, Rmax, nR + 1)
-    centers = edges[:-1] + 0.5 * dR
+    edges, centers = slice_grid(Rmax, dR)
 
     rhoc, zc = np.meshgrid(centers, centers)
     rhoe, ze = np.meshgrid(edges,   edges)
 
-    # Convert MLT to azimuthal angle: MLT=12 -> noon (sun direction, -x_SM)
+    # Convert MLT to azimuthal angle: MLT=12 -> noon (sun direction, +x_SM)
     phi = (mlt - 12.0) * np.pi / 12.0
     xc = rhoc * np.cos(phi)
     yc = rhoc * np.sin(phi)
@@ -62,17 +66,17 @@ def plot_meridian_slice(mlt, time, kp=1.0, Rmax=8.0, dR=0.5, zlog=True, cmap="je
     # Mask out points inside the Earth (r < 1 R_E) to avoid warnings
     r = np.sqrt(xc**2 + yc**2 + zc**2)
     valid = r >= 1.0
+    require_cells_outside_earth(valid, Rmax, dR)
 
     ne  = np.full(xc.shape, np.nan, dtype='float32')
     nH  = np.full(xc.shape, np.nan, dtype='float32')
     nHe = np.full(xc.shape, np.nan, dtype='float32')
     nO  = np.full(xc.shape, np.nan, dtype='float32')
 
-    if valid.any():
-        ne[valid], nH[valid], nHe[valid], nO[valid] = gcpm_v24(
-            xc[valid], yc[valid], zc[valid],
-            time, kp=kp, verbose=verbose,
-        )
+    ne[valid], nH[valid], nHe[valid], nO[valid] = gcpm_v24(
+        xc[valid], yc[valid], zc[valid],
+        time, kp=kp, verbose=verbose,
+    )
 
     results = [ne, nH, nHe, nO]
 
@@ -85,17 +89,10 @@ def plot_meridian_slice(mlt, time, kp=1.0, Rmax=8.0, dR=0.5, zlog=True, cmap="je
 
     for ax, (label, zlabel, idx) in zip(axes, _SPECIES):
         data = results[idx]
-        if zlog:
-            pos = data[data > 0]
-            vmin = float(np.nanmin(pos)) if pos.size > 0 else 1e-3
-            vmax = float(np.nanmax(data))
-            norm = mcolors.LogNorm(vmin=vmin, vmax=vmax)
-        else:
-            norm = mcolors.Normalize(vmin=float(np.nanmin(data)),
-                                     vmax=float(np.nanmax(data)))
+        norm = color_norm(data, zlog)
 
         sm = ax.pcolormesh(rhoe, ze, data, cmap=cmap, norm=norm, shading='flat')
-        plot_earth_rz(ax)
+        plot_earth(ax)
 
         ax.set_xlim(-Rmax, Rmax)
         ax.set_ylim(-Rmax, Rmax)

@@ -728,11 +728,21 @@ def test_time_just_before_midnight_stays_on_its_day():
     assert np.all(np.isfinite(_native(4.0, 12, 0, times[0], 2.0)))
 
 
-mpl = pytest.importorskip("matplotlib")
-mpl.use("Agg")
+@pytest.fixture
+def plt():
+    """
+    matplotlib.pyplot with a backend that needs no display.
+
+    A test that asks for it is skipped when matplotlib is not installed.
+    """
+    matplotlib = pytest.importorskip("matplotlib")
+    matplotlib.use("Agg")
+    import matplotlib.pyplot
+    yield matplotlib.pyplot
+    matplotlib.pyplot.close('all')
 
 
-def test_plot_equator_slice_returns_figure():
+def test_plot_equator_slice_returns_figure(plt):
     import matplotlib.figure
 
     from GCPM import plot_equator_slice
@@ -741,9 +751,8 @@ def test_plot_equator_slice_returns_figure():
     assert isinstance(fig, matplotlib.figure.Figure)
 
 
-def test_plot_equator_slice_saves_png():
+def test_plot_equator_slice_saves_png(plt):
     from GCPM import plot_equator_slice
-    import os
     outdir = os.path.join(os.path.dirname(__file__), "test_outputs")
     os.makedirs(outdir, exist_ok=True)
     outfile = os.path.join(outdir, "eq_slice.png")
@@ -752,7 +761,7 @@ def test_plot_equator_slice_saves_png():
     assert os.path.exists(outfile)
 
 
-def test_plot_meridian_slice_returns_figure():
+def test_plot_meridian_slice_returns_figure(plt):
     import matplotlib.figure
 
     from GCPM import plot_meridian_slice
@@ -761,15 +770,120 @@ def test_plot_meridian_slice_returns_figure():
     assert isinstance(fig, matplotlib.figure.Figure)
 
 
-def test_plot_meridian_slice_saves_png():
+def test_plot_meridian_slice_saves_png(plt):
     from GCPM import plot_meridian_slice
-    import os
     outdir = os.path.join(os.path.dirname(__file__), "test_outputs")
     os.makedirs(outdir, exist_ok=True)
     outfile = os.path.join(outdir, "mer_slice.png")
     fig = plot_meridian_slice(12.0, '2015-06-01T12:00', kp=1.0, Rmax=6.0, dR=0.5)
     fig.savefig(outfile)
     assert os.path.exists(outfile)
+
+
+@pytest.mark.parametrize('Rmax, dR, n', [(10.0, 0.5, 40), (8.0, 0.3, 53), (1.0, 0.3, 7),
+                                         (0.3, 0.1, 6), (5.0, 20.0, 1)])
+def test_slice_grid_centres_are_in_the_middle_of_the_cells(plt, Rmax, dR, n):
+    # 8.0 and 0.3: dR does not divide 2 * Rmax. 0.3 and 0.1: 0.6 / 0.1 is just below 6.
+    from GCPM._plot_utils import slice_grid
+    edges, centers = slice_grid(Rmax, dR)
+    assert len(centers) == n and len(edges) == n + 1
+    assert edges[0] == -Rmax and edges[-1] == Rmax
+    np.testing.assert_allclose(np.diff(edges), 2 * Rmax / n, rtol=1e-12)
+    np.testing.assert_allclose(centers, edges[:-1] + Rmax / n, rtol=0, atol=1e-12 * Rmax)
+    np.testing.assert_allclose(centers, -centers[::-1], rtol=0, atol=1e-12 * Rmax)
+
+
+class _FakeModel:
+    """Stands in for gcpm_v24 in the plot modules: records the positions, costs nothing."""
+
+    def __init__(self, zero_oxygen=False):
+        self.zero_oxygen = zero_oxygen
+        self.calls = []
+
+    def __call__(self, x, y, z, time, kp=1.0, verbose=False):
+        self.calls.append((np.array(x), np.array(y), np.array(z)))
+        ne = (1000.0 / (x**2 + y**2 + z**2)).astype('float32')
+        return ne, 0.9 * ne, 0.09 * ne, (0.0 if self.zero_oxygen else 0.01) * ne
+
+
+def test_equatorial_plot_evaluates_the_cell_centres(plt, monkeypatch):
+    import GCPM.plot_equatorial
+    model = _FakeModel()
+    monkeypatch.setattr(GCPM.plot_equatorial, 'gcpm_v24', model)
+    fig = GCPM.plot_equatorial.plot_equator_slice('2015-06-01T12:00', Rmax=4.0, dR=0.3)
+    (x, y, z), = model.calls
+    edges = np.linspace(-4.0, 4.0, 28)  # 27 cells of width 0.296, not 0.3
+    centers = 0.5 * (edges[:-1] + edges[1:])
+    xc, yc = np.meshgrid(centers, centers)
+    outside = np.hypot(xc, yc) >= 1.0
+    np.testing.assert_allclose(x, xc[outside], atol=1e-12)
+    np.testing.assert_allclose(y, yc[outside], atol=1e-12)
+    assert np.all(z == 0)
+    # the cells as drawn: edges from -Rmax to Rmax, ne of the centres, nothing inside the Earth
+    mesh = fig.axes[0].collections[0]
+    corners = mesh.get_coordinates()
+    assert corners.shape == (28, 28, 2)
+    assert corners.min() == -4.0 and corners.max() == 4.0
+    drawn = np.ma.filled(mesh.get_array(), np.nan).reshape(27, 27)
+    np.testing.assert_allclose(drawn[outside], 1000.0 / (xc**2 + yc**2)[outside], rtol=1e-6)
+    assert np.all(np.isnan(drawn[~outside]))
+
+
+def test_meridional_plot_puts_its_local_time_on_the_positive_side(plt, monkeypatch):
+    # MLT 12 is the Sun's side, +x in SM; MLT 18 is dusk, +y
+    import GCPM.plot_meridian
+    for mlt, towards in ((12.0, (1.0, 0.0)), (18.0, (0.0, 1.0)), (0.0, (-1.0, 0.0))):
+        model = _FakeModel()
+        monkeypatch.setattr(GCPM.plot_meridian, 'gcpm_v24', model)
+        fig = GCPM.plot_meridian.plot_meridian_slice(mlt, '2015-06-01T12:00', Rmax=3.0, dR=0.7)
+        (x, y, z), = model.calls
+        edges = np.linspace(-3.0, 3.0, 10)  # 9 cells of width 0.667, not 0.7
+        centers = 0.5 * (edges[:-1] + edges[1:])
+        rho, zc = np.meshgrid(centers, centers)
+        outside = np.hypot(rho, zc) >= 1.0
+        np.testing.assert_allclose(x, towards[0] * rho[outside], atol=1e-12)
+        np.testing.assert_allclose(y, towards[1] * rho[outside], atol=1e-12)
+        np.testing.assert_allclose(z, zc[outside], atol=1e-12)
+        # the label of this local time is on the side of positive rho
+        labels = {text.get_text().strip(): text.get_position()[0] for text in fig.axes[0].texts}
+        assert labels[f'{mlt:.1f} MLT'] > 0 > labels[f'{(mlt + 12) % 24:.1f} MLT']
+        plt.close(fig)
+
+
+@pytest.mark.parametrize('zlog', [True, False])
+def test_plots_draw_a_species_that_is_zero_everywhere(plt, monkeypatch, zlog):
+    import GCPM.plot_equatorial
+    import GCPM.plot_meridian
+    monkeypatch.setattr(GCPM.plot_equatorial, 'gcpm_v24', _FakeModel(zero_oxygen=True))
+    monkeypatch.setattr(GCPM.plot_meridian, 'gcpm_v24', _FakeModel(zero_oxygen=True))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        GCPM.plot_equatorial.plot_equator_slice('2015-06-01T12:00', Rmax=3.0, dR=1.0, zlog=zlog)
+        GCPM.plot_meridian.plot_meridian_slice(6.0, '2015-06-01T12:00', Rmax=3.0, dR=1.0, zlog=zlog)
+
+
+@pytest.mark.parametrize('Rmax, dR, message', [
+    (0.9, 0.5, "Rmax must be greater than 1"),   # every cell is inside the Earth
+    (0.5, 0.1, "Rmax must be greater than 1"),
+    (5.0, 20.0, "Rmax must be greater than 1"),  # one cell, centred on the Earth
+    (0.0, 0.5, "Rmax must be a positive number"),
+    (-3.0, 0.5, "Rmax must be a positive number"),
+    (5.0, 0.0, "dR must be a positive number"),
+    (5.0, -0.5, "dR must be a positive number"),
+    (float('nan'), 0.5, "Rmax must be a positive number"),
+])
+def test_plots_refuse_a_grid_with_nothing_to_show(plt, monkeypatch, Rmax, dR, message):
+    import GCPM.plot_equatorial
+    import GCPM.plot_meridian
+    model = _FakeModel()
+    monkeypatch.setattr(GCPM.plot_equatorial, 'gcpm_v24', model)
+    monkeypatch.setattr(GCPM.plot_meridian, 'gcpm_v24', model)
+    with pytest.raises(ValueError, match=message):
+        GCPM.plot_equatorial.plot_equator_slice('2015-06-01T12:00', Rmax=Rmax, dR=dR)
+    with pytest.raises(ValueError, match=message):
+        GCPM.plot_meridian.plot_meridian_slice(12.0, '2015-06-01T12:00', Rmax=Rmax, dR=dR)
+    assert model.calls == []  # refused before the model is called, and before a figure is made
+    assert plt.get_fignums() == []
 
 
 # IRI-2020 builds a file name in 256 characters from the data path, 'iri-2020/' and

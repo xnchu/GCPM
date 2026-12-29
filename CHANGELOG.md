@@ -77,6 +77,16 @@
   (`'2015-03-17T12:00:00.1234567890'`) is truncated to milliseconds. NumPy read it in a unit too
   fine for the date, and the model was evaluated for a date near 1970 without an error.
 
+- `plot_equator_slice` and `plot_meridian_slice` evaluate the model at the centres of the cells
+  they draw. When `dR` did not divide `2 * Rmax`, the centres were off by up to half the difference
+  between `dR` and the actual cell width (0.0009 R_E for `Rmax=8, dR=0.3`). The number of cells is
+  now the one that brings the width closest to `dR`. Plots with a `dR` that divides `2 * Rmax`,
+  such as the tutorial's, do not change.
+- Both plot functions raise a `ValueError` that names `Rmax` and `dR` when no cell is outside the
+  Earth (`Rmax` below 1, for example) or when `Rmax` or `dR` is not positive. They failed with
+  "Invalid vmin or vmax". A species that is zero everywhere is drawn as an empty panel.
+- Without matplotlib installed, only the plot tests are skipped. The whole of `tests/test_gcpm.py`
+  was skipped.
 - Importing GCPM from a directory with a very long path raises `ImportError` with the lengths.
   IRI-2020 builds one file name in 256 characters, so the path of `GCPM/_native/` can have at
   most 236 bytes. With a longer path the first density calculation ended the Python process
