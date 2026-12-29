@@ -85,6 +85,14 @@
   and converted back, which could move a time by up to about 3 ms.
 - The tutorial figures and the outputs in `examples/tutorial.ipynb` are regenerated with the
   NeQuick topside.
+- The makefiles take the compilers from `CC` and `FC` (defaults `gcc` and `gfortran`), which can
+  be set on the make command line, or through `GCPM_CC` and `GCPM_FC` for `pip install`. `CC` and
+  `FC` in the environment are not used: module environments set them to compilers that cannot
+  build the library.
+- The build no longer passes `-fallow-argument-mismatch`, which gfortran before version 10 rejects.
+  `--std=legacy` already implies it from gfortran 10 on (the object files are identical with and
+  without it for gfortran 12.5 and 14.3), so the library now also builds with gfortran 7.5. The
+  README states the tested versions: 7.5, 12.5 and 14.3.
 - `tests/test_fortran_equiv.py` is now `tests/benchmark_fortran_programs.py`. It had no test
   functions and compared nothing with Fortran output; it times the grids of the Fortran test
   programs. It now runs the date of those programs (2002 day 185; it ran 2015-07-04 and reported

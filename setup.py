@@ -13,13 +13,25 @@ except ImportError:
     from wheel.bdist_wheel import bdist_wheel
 
 
+def _compiler_arguments():
+    """
+    Compilers for make, from the environment variables GCPM_FC and GCPM_CC.
+
+    FC and CC are not read: module environments set them to compilers that
+    cannot build this library, which needs gfortran.
+    """
+    return [f'{name}={os.environ[variable]}'
+            for name, variable in (('FC', 'GCPM_FC'), ('CC', 'GCPM_CC'))
+            if os.environ.get(variable)]
+
+
 class CustomBuild(build_py):
     """Compile gcpm_v24.so before installing Python files."""
 
     def run(self):
         native_dir = os.path.join(os.path.dirname(__file__), 'GCPM', '_native')
         print(f"Building native library in {native_dir}...")
-        subprocess.check_call(['make', '-C', native_dir])
+        subprocess.check_call(['make', '-C', native_dir] + _compiler_arguments())
         super().run()
 
 

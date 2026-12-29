@@ -1,6 +1,10 @@
+# The Fortran compiler; set it on the make command line to use another gfortran
+# (see ../Makefile).
+FC = gfortran
+
 all:
-	gfortran -w -c -fPIC -fno-automatic *.for
-	gfortran -w -c -fPIC -fno-automatic *.FOR
+	$(FC) -w -c -fPIC -fno-automatic *.for
+	$(FC) -w -c -fPIC -fno-automatic *.FOR
 
 clean:
 	rm -f *.o

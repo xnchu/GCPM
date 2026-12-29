@@ -15,7 +15,9 @@ A Python wrapper for the **Global Core Plasma Model (GCPM) v2.4** with integrate
 
 - Python ≥ 3.8
 - `numpy`, `matplotlib`
-- `gfortran` and `gcc` (build-time only, for compiling the Fortran library)
+- `gfortran` and `gcc` (build-time only, for compiling the Fortran library). The build is tested
+  with gfortran 7.5, 12.5 and 14.3; other Fortran compilers are not supported, because the build
+  uses gfortran's options.
 
 ## Installation
 
@@ -25,7 +27,16 @@ cd GCPM
 pip install -e .
 ```
 
-The Fortran shared library (`gcpm_v24.so`) is compiled automatically during installation.
+The Fortran shared library (`gcpm_v24.so`) is compiled automatically during installation, with the
+`gfortran` and `gcc` found on the `PATH`. To use other ones, name them in `GCPM_FC` and `GCPM_CC`:
+
+```bash
+GCPM_FC=gfortran-14 GCPM_CC=gcc-14 pip install -e .
+```
+
+The `FC` and `CC` environment variables are not used, because on many systems they name compilers
+that cannot build this library (Intel's `ifx`, for example). When building by hand, pass the
+compilers to make: `make -C GCPM/_native FC=gfortran-14 CC=gcc-14`.
 
 ## Quick Start
 
