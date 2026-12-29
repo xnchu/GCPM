@@ -5,14 +5,15 @@
 #
 # WARNING: DO NOT RUN THIS TO "REFRESH" THE SOURCES.
 #
-# This script made the first version of gcpm/, xform/ and iri-2020/ from the
+# This script made the first version of gcpm/, xform/ and iri-2020/ (since
+# replaced by iri-2026/, which it did not make; see iri-2026/README.md) from the
 # original distributions in src/, which is not part of the repository. The
 # tracked files have been edited since, and the script has no step that
 # reproduces those edits. Running it overwrites the tracked files and undoes:
 #   - the corrections to the GCPM sources in gcpm/ (see CHANGELOG.md: results
 #     that depended on the order of evaluation, the NeQuick topside option in
 #     iri_sm.for, the plasmapause search, the field-aligned bridge);
-#   - the IRI index files apf107.dat and ig_rz.dat in iri-2020/, which are
+#   - the IRI index files apf107.dat and ig_rz.dat in iri-2026/, which are
 #     newer than those of the IRI-2020 distribution.
 # It is kept as a record of where the files came from and of the automatic
 # changes made to them. To run it anyway, pass --overwrite-tracked-sources and
@@ -26,7 +27,7 @@ GCPM_FILES="gcpm_v24.for ne_inner_ps_trough.for iri_ps_bridge.for
             iri_ps_eq_bridge.for ne_iri_ps_trough.for ne_iri_ps_trough_eq.for
             ne_iri_cap.for bulge.for iri_sm.for pp_profile.for switchon.for"
 IRI_FILES="irisub.for irifun.for igrf.for cira.for iridreg.for iritec.for
-           iriflip.for irirtam.for rocdrift.for"
+           iriflip.for rocdrift.for"
 
 if [ "$1" != "--overwrite-tracked-sources" ]; then
     echo "populate.sh: not run." >&2
@@ -41,12 +42,12 @@ fi
 # leave empty or half-copied files behind.
 if [ ! -d "$SRC" ]; then
     echo "populate.sh: the source directory $SRC does not exist." >&2
-    echo "It holds the original distributions (gcpm_v24/, xform/, iri-2020/) and is" >&2
+    echo "It holds the original distributions (gcpm_v24/, xform/, iri-2026/) and is" >&2
     echo "not part of the repository. Nothing was changed." >&2
     exit 1
 fi
 missing=0
-for d in gcpm_v24 xform iri-2020; do
+for d in gcpm_v24 xform iri-2026; do
     if [ ! -d "$SRC/$d" ]; then
         echo "populate.sh: missing directory $SRC/$d" >&2
         missing=1
@@ -59,12 +60,12 @@ for f in $GCPM_FILES; do
     fi
 done
 for f in $IRI_FILES; do
-    if [ ! -f "$SRC/iri-2020/$f" ]; then
-        echo "populate.sh: missing file $SRC/iri-2020/$f" >&2
+    if [ ! -f "$SRC/iri-2026/$f" ]; then
+        echo "populate.sh: missing file $SRC/iri-2026/$f" >&2
         missing=1
     fi
 done
-for pattern in "xform/*.FOR" "xform/*.for" "iri-2020/*.dat" "iri-2020/*.asc"; do
+for pattern in "xform/*.FOR" "xform/*.for" "iri-2026/*.dat" "iri-2026/*.asc"; do
     if ! ls "$SRC"/$pattern >/dev/null 2>&1; then
         echo "populate.sh: no files match $SRC/$pattern" >&2
         missing=1
@@ -105,10 +106,10 @@ done
 # --- IRI-2020 sources and data files ---
 echo "[3/3] Copying IRI-2020 sources and data files..."
 for f in $IRI_FILES; do
-    fix_source "$SRC/iri-2020/$f" "$SCRIPT_DIR/iri-2020/$f"
+    fix_source "$SRC/iri-2026/$f" "$SCRIPT_DIR/iri-2026/$f"
 done
 # Copy IRI-2020 data files
-cp "$SRC/iri-2020/"*.dat "$SCRIPT_DIR/iri-2020/"
-cp "$SRC/iri-2020/"*.asc "$SCRIPT_DIR/iri-2020/"
+cp "$SRC/iri-2026/"*.dat "$SCRIPT_DIR/iri-2026/"
+cp "$SRC/iri-2026/"*.asc "$SCRIPT_DIR/iri-2026/"
 
 echo "=== Done. Compare with the tracked files: git diff ==="

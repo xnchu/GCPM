@@ -4,7 +4,7 @@ include README.md
 include CHANGELOG.md
 # Sources of the native library and the IRI data files it reads
 recursive-include GCPM/_native *.c *.h *.f *.f90 *.for *.FOR Makefile makefile
-recursive-include GCPM/_native/iri-2020 *.dat *.asc
+recursive-include GCPM/_native/iri-2026 *.dat *.asc LICENSE-IRI.txt README.md
 # Reference data of the tests
 recursive-include tests/data *.csv
 # Never build products: the library is compiled when the package is built

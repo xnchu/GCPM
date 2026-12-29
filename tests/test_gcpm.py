@@ -17,7 +17,7 @@ TIME = np.datetime64('2015-06-01T12:00')
 KP   = 1.0
 
 IRI_DIR = os.path.join(importlib.util.find_spec('GCPM').submodule_search_locations[0],
-                       '_native', 'iri-2020')
+                       '_native', 'iri-2026')
 
 
 def _read_index_files():
@@ -886,7 +886,7 @@ def test_plots_refuse_a_grid_with_nothing_to_show(plt, monkeypatch, Rmax, dR, me
     assert plt.get_fignums() == []
 
 
-# IRI-2020 builds a file name in 256 characters from the data path, 'iri-2020/' and
+# IRI-2026 builds a file name in 256 characters from the data path, 'iri-2026/' and
 # 'mcsatNN.dat' (read_data_SD in irifun.for), so the data path can have 236 bytes.
 MAX_DATA_PATH_BYTES = 236
 

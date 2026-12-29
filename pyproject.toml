@@ -58,6 +58,7 @@ namespaces = false
 [tool.setuptools.package-data]
 GCPM = [
     "_native/gcpm_v24.so",
-    "_native/iri-2020/*.dat",
-    "_native/iri-2020/*.asc",
+    "_native/iri-2026/*.dat",
+    "_native/iri-2026/*.asc",
+    "_native/iri-2026/LICENSE-IRI.txt",
 ]

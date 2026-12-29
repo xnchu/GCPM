@@ -25,7 +25,7 @@ _DensityArrays = Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]
 _TimeScalar = Union[np.datetime64, _dt.datetime, _dt.date, str]
 _TimeInput = Union[_TimeScalar, Sequence[_TimeScalar], np.ndarray]
 
-_IRI_DIR = os.path.join(_native_dir, "iri-2020")
+_IRI_DIR = os.path.join(_native_dir, "iri-2026")
 
 # The Fortran keeps all of its state in static storage and ctypes releases the
 # GIL during a call, so calls into the library must not overlap.

@@ -13,15 +13,15 @@ c_int_ptr   = np.ctypeslib.ndpointer(ct.c_int,   flags="C_CONTIGUOUS")
 _native_dir = os.path.join(os.path.dirname(__file__), "_native")
 _lib_path   = os.path.join(_native_dir, "gcpm_v24.so")
 
-# The data path handed to IRI-2020: _native/ (not _native/iri-2020/), because
-# IRI-2020 appends 'iri-2020/' and the file name itself.
+# The data path handed to IRI-2026: _native/ (not _native/iri-2026/), because
+# IRI-2026 appends 'iri-2026/' and the file name itself.
 _data_path = os.fsencode(_native_dir + os.sep)
 
-# IRI-2020 builds one of its file names in a 256-character variable (filedata
-# in read_data_SD, irifun.for): the data path, 'iri-2020/' and 'mcsatNN.dat'.
+# IRI-2026 builds one of its file names in a 256-character variable (filedata
+# in read_data_SD, irifun.for): the data path, 'iri-2026/' and 'mcsatNN.dat'.
 # A longer name is cut off without an error, the file is then not found, and
 # the Fortran run-time ends the process. So the path is checked here.
-_MAX_DATA_PATH_BYTES = 256 - len("iri-2020/") - len("mcsat11.dat")
+_MAX_DATA_PATH_BYTES = 256 - len("iri-2026/") - len("mcsat11.dat")
 
 if len(_data_path) > _MAX_DATA_PATH_BYTES:
     raise ImportError(

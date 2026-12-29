@@ -23,7 +23,7 @@ endif
 all: lib
 
 obj:
-	cd iri-2020 && $(MAKE)
+	cd iri-2026 && $(MAKE)
 	cd xform && $(MAKE)
 	cd gcpm && $(MAKE)
 	$(CC) -c -fPIC gcpm_core.c -o gcpm_core.o
@@ -31,16 +31,16 @@ obj:
 lib: obj
 	$(FC) -fPIC -fno-automatic -ffree-line-length-none --std=legacy \
 	         $(SHARED_FLAGS) -lm -o gcpm_v24.so \
-	         gcpm_core.o iri-2020/*.o xform/*.o gcpm/*.o
+	         gcpm_core.o iri-2026/*.o xform/*.o gcpm/*.o
 
 clean:
-	cd iri-2020 && $(MAKE) clean
+	cd iri-2026 && $(MAKE) clean
 	cd xform && $(MAKE) clean
 	cd gcpm && $(MAKE) clean
 	rm -f gcpm_core.o gcpm_v24.so
 
 cleanobj:
-	cd iri-2020 && $(MAKE) clean
+	cd iri-2026 && $(MAKE) clean
 	cd xform && $(MAKE) clean
 	cd gcpm && $(MAKE) clean
 	rm -f gcpm_core.o
