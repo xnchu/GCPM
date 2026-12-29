@@ -77,6 +77,12 @@
   (`'2015-03-17T12:00:00.1234567890'`) is truncated to milliseconds. NumPy read it in a unit too
   fine for the date, and the model was evaluated for a date near 1970 without an error.
 
+- `GCPM/_native/populate.sh`, the script that first copied the Fortran sources from the original
+  distributions, no longer damages the tracked sources. Run without its source directory it
+  emptied `gcpm/gcpm_v24.for` before failing; it now checks all inputs before writing anything.
+  It also refuses to run without `--overwrite-tracked-sources`, because the tracked sources have
+  been corrected since and the script would undo that, and it no longer copies `iri_sm.for` a
+  second time without its compatibility fixes.
 - `plot_equator_slice` and `plot_meridian_slice` evaluate the model at the centres of the cells
   they draw. When `dR` did not divide `2 * Rmax`, the centres were off by up to half the difference
   between `dR` and the actual cell width (0.0009 R_E for `Rmax=8, dR=0.3`). The number of cells is
