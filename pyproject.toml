@@ -44,7 +44,7 @@ Repository = "https://github.com/xnchu/GCPM"
 version = {attr = "GCPM.__version__"}
 
 [tool.setuptools.packages.find]
-exclude = ["tests*"]
+include = ["GCPM*"]
 
 [tool.setuptools.package-data]
 GCPM = [

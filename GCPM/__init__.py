@@ -2,7 +2,7 @@
 GCPM — Global Core Plasma Model Python package
 Author: Xiangning Chu (chuxiangning_at_gmail.com)
 """
-__version__ = '0.1.0'
+__version__ = '0.2.0'
 
 from .gcpm_v24 import gcpm_v24
 

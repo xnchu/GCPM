@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## [0.2.0] — 2026-12-29
+
+Densities from this version differ from 0.1.0 wherever 0.1.0 results depended on evaluation order.
 
 ### Fixed
 - Densities no longer depend on which points were evaluated earlier, in the same call or in previous
@@ -20,8 +22,10 @@
   could start before the objects were compiled.
 - Wheels are tagged for the platform they were built on (`py3-none-<platform>`) instead of
   `py3-none-any`, since they contain the compiled library.
+- The `examples` directory is no longer installed as a top-level package.
 
 ### Changed
+- The tutorial figures and the outputs in `examples/tutorial.ipynb` are regenerated with this version.
 - `gcpm_v24.native` wraps `amlt` into [0, 24) and no longer warns about values outside that range.
 - Dates after the last measured Ap/F10.7 record (2025-08-18) give a `UserWarning`.
 
