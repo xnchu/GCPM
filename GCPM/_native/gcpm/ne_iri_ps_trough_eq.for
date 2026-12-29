@@ -16,10 +16,10 @@ c
 	real b1,transh,alpha,ano,x1,x2,y1,y2,am2,b2
 	real xintercept,rintercept,ps_bridge,scale,off
 	real swtch1,swtch2,switchon,swtch3,alatr,along
-	real swtch4,swtch5,ne_eq_trough_den,zl,x234
+	real swtch4,swtch5,ne_eq_trough_den,zl,x234,al_o
 	integer*4 itime(2),itime1_o,itime2_o
 	data re/6371.0/
-	data amlt_o/-99.0/akp_o/-99.0/
+	data amlt_o/-99.0/akp_o/-99.0/,al_o/-99.0/
 	data itime1_o/-99/,itime2_o/-99/
 	
 d     print *,'entering ne_iri_ps_trough_eq:',al,amlt,akp,itime
@@ -40,8 +40,10 @@ d     print *,'from pp_profile:',pp_factor,al,amlt,akp,a8
 	ps_inner=ne_inner_ps(al,amlt,itime,am1,b1,x234)*1.0e6
 d     print *,'from ne_inner_ps:',ps_inner,al,amlt,am1,b1,x234
 
+c  al is part of the key because the bridge fit uses x234, which depends on al
 	if(amlt.ne.amlt_o .or. akp.ne.akp_o .or.
-     &	itime(1).ne.itime1_o .or. itime(2).ne.itime2_o) then
+     &	itime(1).ne.itime1_o .or. itime(2).ne.itime2_o .or.
+     &	abs(al-al_o).gt.1.0e-5) then
 c
 c  determine the height power law fit parameters that connect the
 c  topside ionosphere to the plasmasphere
@@ -50,6 +52,7 @@ c  topside ionosphere to the plasmasphere
 d     print *,'from iri_ps_eq_bridge:',
 d    &       r,amlt,itime,transh,alpha,ano,rintercept
 
+	  al_o=al
 	  amlt_o=amlt
 	  akp_o=akp
 	  itime1_o=itime(1)

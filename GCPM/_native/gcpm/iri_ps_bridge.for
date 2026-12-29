@@ -141,6 +141,9 @@ d     print *,'inverse IRI-eq:'
           alpha=alog10(antransh/eq_iri_ps_trough)/alog10(transh/eqh)
           ano=antransh*transh**alpha
           dno=ano
+c co is not used by this fit, which passes through the equatorial density
+c on its own. It must be set, or the caller keeps the value of an earlier point.
+          co=0.0
         else
 d      print *,'greater than or equal too'
           co=eq_iri_ps_trough - an3

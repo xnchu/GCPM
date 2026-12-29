@@ -9,16 +9,52 @@ Provides two calling conventions:
 from __future__ import annotations
 
 import datetime as _dt
+import functools
+import os
+import threading
 import warnings
 from typing import Tuple, Union
 
 import numpy as np
 from numpy.typing import ArrayLike
-from ._loader import _lib_gcpm_v24, _lib_gcpm_v24_native
+from ._loader import _lib_gcpm_v24, _lib_gcpm_v24_native, _native_dir
 
 _DensityArrays = Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]
 
 _TimeInput = Union[np.datetime64, _dt.datetime, str]
+
+_IRI_DIR = os.path.join(_native_dir, "iri-2020")
+
+# The Fortran keeps all of its state in static storage and ctypes releases the
+# GIL during a call, so calls into the library must not overlap.
+_lib_lock = threading.Lock()
+
+
+@functools.lru_cache(maxsize=None)
+def _supported_date_range() -> tuple[np.datetime64, np.datetime64]:
+    """
+    First and last supported day, from the header of IRI's ig_rz.dat.
+
+    The header gives the first and last month as "month,year,month,year". Both
+    are usable in full: the file carries one extra month at each end for the
+    interpolation between months.
+    """
+    with open(os.path.join(_IRI_DIR, "ig_rz.dat")) as f:
+        lines = [line for line in f if line.strip()]
+    m0, y0, m1, y1 = (int(v) for v in lines[1].split(",")[:4])
+    first = np.datetime64(f"{y0:04d}-{m0:02d}", "M")
+    last = np.datetime64(f"{y1:04d}-{m1:02d}", "M")
+    return first.astype("datetime64[D]"), (last + 1).astype("datetime64[D]") - 1
+
+
+@functools.lru_cache(maxsize=None)
+def _last_measured_date() -> np.datetime64:
+    """Date of the last Ap/F10.7 record in IRI's apf107.dat."""
+    with open(os.path.join(_IRI_DIR, "apf107.dat")) as f:
+        last = [line for line in f if line.strip()][-1]
+    yy, month, day = int(last[0:3]), int(last[3:6]), int(last[6:9])
+    year = yy + (1900 if yy >= 58 else 2000)  # the file starts in 1958
+    return np.datetime64(f"{year:04d}-{month:02d}-{day:02d}", "D")
 
 
 def _parse_time(time: _TimeInput) -> tuple[int, int, float]:
@@ -54,13 +90,22 @@ def _parse_time(time: _TimeInput) -> tuple[int, int, float]:
     date = time.astype('datetime64[D]')
     year = int(date.astype('datetime64[Y]').astype(int)) + 1970
 
-    if year < 1945:
+    first, last = _supported_date_range()
+    if not (first <= date <= last):
         raise ValueError(
-            f"Year {year} is before 1945. IGRF coefficients are not available before 1945."
+            f"Date {date} is outside the supported range {first} to {last}, "
+            f"which is the range covered by the IRI-2020 solar index file."
         )
     if year < 2000:
         warnings.warn(
             f"Year {year} is before 2000. IRI-2020 model results may be less reliable.",
+            stacklevel=3,
+        )
+    measured_end = _last_measured_date()
+    if date > measured_end:
+        warnings.warn(
+            f"Measured Ap/F10.7 indices end on {measured_end}. "
+            f"IRI-2020 is using predicted values for {date}.",
             stacklevel=3,
         )
 
@@ -106,7 +151,8 @@ def gcpm_v24(
         Solar Magnetic (SM) Cartesian coordinates in Earth radii (R_E).
     time : numpy.datetime64, datetime.datetime, or str
         UTC date and time. Strings are parsed as ISO-8601
-        (e.g., '2015-03-17T12:00').
+        (e.g., '2015-03-17T12:00'). Must be within the range of the IRI-2020
+        solar index file (1958-01-01 to 2027-11-30 for the shipped file).
     kp : float, optional
         Planetary Kp geomagnetic index, 0-9 (default 1.0).
     verbose : bool, optional
@@ -116,6 +162,8 @@ def gcpm_v24(
     -------
     ne, nH, nHe, nO : numpy.ndarray (float32)
         Electron, H+, He+, O+ number densities in cm^-3.
+        NaN where the position is not finite or where the model's plasmapause
+        search does not converge (seen for Kp <= 0.5 at L < 2).
 
     Raises
     ------
@@ -151,8 +199,9 @@ def gcpm_v24(
     nHe = np.zeros(n, dtype='float32')
     nO  = np.zeros(n, dtype='float32')
 
-    _lib_gcpm_v24(_x, _y, _z, _year, _doy, _ut, _kp, n,
-                  ne, nH, nHe, nO, int(verbose))
+    with _lib_lock:
+        _lib_gcpm_v24(_x, _y, _z, _year, _doy, _ut, _kp, n,
+                      ne, nH, nHe, nO, int(verbose))
     return ne, nH, nHe, nO
 
 
@@ -172,12 +221,14 @@ def _gcpm_v24_native(
     r : float or array-like
         Radial distance in Earth radii (R_E).
     amlt : float or array-like
-        Magnetic local time in hours (0-24).
+        Magnetic local time in hours. Periodic: values are wrapped into
+        [0, 24), so -6 is the same as 18.
     alatr : float or array-like
         Solar Magnetic latitude in radians.
     time : numpy.datetime64, datetime.datetime, or str
         UTC date and time. Strings are parsed as ISO-8601
-        (e.g., '2015-03-17T12:00').
+        (e.g., '2015-03-17T12:00'). Must be within the range of the IRI-2020
+        solar index file (1958-01-01 to 2027-11-30 for the shipped file).
     kp : float, optional
         Planetary Kp geomagnetic index, 0-9 (default 1.0).
     verbose : bool, optional
@@ -187,6 +238,8 @@ def _gcpm_v24_native(
     -------
     ne, nH, nHe, nO : numpy.ndarray (float32)
         Electron, H+, He+, O+ number densities in cm^-3.
+        NaN where the position is not finite or where the model's plasmapause
+        search does not converge (seen for Kp <= 0.5 at L < 2).
 
     Raises
     ------
@@ -199,7 +252,9 @@ def _gcpm_v24_native(
     _validate_kp(kp)
 
     _r     = np.array([r]).flatten().astype('float32')
-    _amlt  = np.array([amlt]).flatten().astype('float32')
+    with np.errstate(invalid='ignore'):  # inf wraps to NaN
+        _amlt = np.mod(np.array([amlt]).flatten().astype('float64'), 24.0).astype('float32')
+    _amlt[_amlt >= 24.0] = 0.0  # float32 rounding of values just below 24
     _alatr = np.array([alatr]).flatten().astype('float32')
     if not (_r.size == _amlt.size == _alatr.size):
         raise ValueError(
@@ -211,11 +266,6 @@ def _gcpm_v24_native(
         warnings.warn(
             "Some positions are inside Earth (r < 1 R_E). "
             "Results may be unphysical.",
-            stacklevel=2,
-        )
-    if np.any((_amlt < 0.0) | (_amlt > 24.0)):
-        warnings.warn(
-            "Some amlt values are outside [0, 24] hours.",
             stacklevel=2,
         )
     if np.any((_alatr < -np.pi / 2) | (_alatr > np.pi / 2)):
@@ -231,8 +281,9 @@ def _gcpm_v24_native(
     nHe = np.zeros(n, dtype='float32')
     nO  = np.zeros(n, dtype='float32')
 
-    _lib_gcpm_v24_native(_r, _amlt, _alatr, _year, _doy, _ut, _kp, n,
-                         ne, nH, nHe, nO, int(verbose))
+    with _lib_lock:
+        _lib_gcpm_v24_native(_r, _amlt, _alatr, _year, _doy, _ut, _kp, n,
+                             ne, nH, nHe, nO, int(verbose))
     return ne, nH, nHe, nO
 
 

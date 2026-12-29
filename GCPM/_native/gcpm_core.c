@@ -49,6 +49,13 @@ static void _convert_pos(float *x, float *y, float *z, int n,
     }
 }
 
+/* The Fortran indexes MLT tables with amlt without bounds checks, so any
+   position that is not finite or has amlt outside [0, 24] must not reach it. */
+static int _valid_pos(float r, float amlt, float alatr) {
+    return isfinite(r) && isfinite(amlt) && isfinite(alatr)
+           && amlt >= 0.0f && amlt <= 24.0f;
+}
+
 static void _build_itime(int year_i, int doy_i, float ut_i, int *itime) {
     itime[0] = year_i * 1000 + doy_i;       /* yeardoy format */
     itime[1] = (int)(ut_i * 3600000.0f);    /* milliseconds of day */
@@ -81,7 +88,7 @@ void GCPM_v24(float *x, float *y, float *z,
         }
         _build_itime(year[i], doy[i], ut[i], itime);
 
-        if (isfinite(alatr[i])) {
+        if (_valid_pos(r[i], amlt[i], alatr[i])) {
             gcpm_v24_(itime, &r[i], &amlt[i], &alatr[i], &kp[i], tmp);
             ne[i]  = tmp[0];
             nH[i]  = tmp[1];
@@ -119,7 +126,7 @@ void GCPM_v24_native(float *r, float *amlt, float *alatr,
         }
         _build_itime(year[i], doy[i], ut[i], itime);
 
-        if (isfinite(alatr[i])) {
+        if (_valid_pos(r[i], amlt[i], alatr[i])) {
             gcpm_v24_(itime, &r[i], &amlt[i], &alatr[i], &kp[i], tmp);
             ne[i]  = tmp[0];
             nH[i]  = tmp[1];

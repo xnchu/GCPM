@@ -152,11 +152,21 @@ Compute plasma densities at SM Cartesian positions.
 | `time` | datetime64, datetime, or str | UTC date/time (ISO-8601, e.g. `'2015-03-17T12:00'`) |
 | `kp` | float | Kp geomagnetic index (0–9, default 1.0) |
 
-**Returns:** `(ne, nH, nHe, nO)` — number densities in cm⁻³ as float32 arrays.
+**Returns:** `(ne, nH, nHe, nO)` — number densities in cm⁻³ as float32 arrays. Positions that are not
+finite give NaN, as do points where the model's plasmapause search does not converge (seen for
+Kp ≤ 0.5 and L < 2 in the dusk to pre-midnight sector, in June 1986 at solar minimum).
+
+**Date range:** `time` must be from 1958-01-01 to 2027-11-30, the range of the IRI-2020 solar index file
+shipped with the package; other dates raise `ValueError`. Measured Ap/F10.7 indices end on 2025-08-18;
+later dates give a warning because IRI-2020 uses predicted values for them.
+
+**Threads:** calls from several threads are safe but run one at a time, because the Fortran library
+keeps its state in static memory. Use separate processes to run in parallel.
 
 ### `gcpm_v24.native(r, amlt, alatr, time, kp=1.0, verbose=False)`
 
-Same as above but in native dipole coordinates: `r` (R_E), `amlt` (MLT, 0–24 h), `alatr` (latitude, radians).
+Same as above but in native dipole coordinates: `r` (R_E), `amlt` (MLT in hours), `alatr` (latitude, radians).
+MLT is periodic and is wrapped into [0, 24), so `amlt=-6` is the same as `amlt=18`.
 
 ### `plot_equator_slice(time, kp=1.0, Rmax=10.0, dR=0.5, ...)`
 

@@ -27,10 +27,12 @@ c
 	real dummy,am1,b1,trough_density
       real zl,oldl,a8,trough
 	real outf(20,1000),oarr(100),alatr,along
-      integer*4 icount,itime(2),iyear,itime1_o,itime2_o
+      integer*4 icount,itime(2),iyear,iri_t1,iri_t2
       data a6old/0.0/,a7old/0.0/,a8old/0.0/
 
 	common /irioutput/ rz12,f107
+c  time that rz12 and f107 belong to, set by iri_sm
+	common /iritime/ iri_t1,iri_t2
 
 d     print *,'ne_eq_trough caled with',al,amlt,akp
 
@@ -116,7 +118,7 @@ c                   in inner plasmasphere.
 c          6/11/2009 initialized the value of r prior to calling iri_sm
 c
 	entry ne_inner_ps(al,amlt,itime,am1,b1,x234)
-	data itime1_o/-99/,itime2_o/-99/,pi/3.1415927/
+	data pi/3.1415927/
 c
 c	data a6/-0.49/,a7/4.7/
 c	data a6/-0.3145/,a7/3.9043/
@@ -144,24 +146,24 @@ c   Now we're supposed to use the 13 month average sunspot number,
 c   but we don't have that available, so we're using the 12 month average value, rz12
 c   to get rz12 we'll need to set r to a reasonable value that doesn't cause trouble
       r=1000.0/re + 1.0
-c if the date changes, then we need to call IRI to get the current rz12 and 
-c calculate x234
-	if(itime(1).ne.itime1_o .or. itime(2).ne.itime2_o) then
+c if the last IRI call was for another time, then we need to call IRI to get
+c the current rz12 and f107. The time is tracked in iri_sm, not here, because
+c the polar cap model also calls IRI and so changes rz12 and f107.
+	if(itime(1).ne.iri_t1 .or. itime(2).ne.iri_t2) then
 
 c  call IRI to get the value of rz12 loaded
 	  alatr=0.0
 	  along=0.0
 	  call iri_sm(alatr,along,r,itime,outf,oarr)
+	end if
 
+c x234 depends on al as well as on time, so it is calculated on every call
         iyear=itime(1)/1000
         doy=float(itime(1) - iyear*1000)
         doy_factor=pi*(doy+9.0)/365.0
         x234=( 0.15*(cos(2.0*doy_factor) - 0.5*cos(4.0*doy_factor))
      &    + (0.00127*rz12-0.0635) ) * exp(-(al-2.0)/1.5)
-	  itime1_o=itime(1)
-	  itime2_o=itime(2)
 c      print *,'season_cycle factor: ',doy,rz12,al,x234
-	end if
 
 c calculate the inner plasmaspheric equatorial density
 c   same calculation done in check_crossing
@@ -200,12 +202,11 @@ c same calculation done in ne_inner_ps
 d     print *,'crossing:',zl,stepl,diff
         icount=icount+1
         if (icount.gt.100) then
-          temp=pp_profile(zl,amlt,akp,a8)
-          print *,'check_crossing is loop-bound:',
-     &                am1,b1,zl,x234,amlt,akp,a8,
-     &                temp,geosync_trough,stepl
-          print *,'STOPPING***********'
-          stop
+c no convergence: return NaN so that only this point is lost, since a stop
+c here would end the calling process
+          anan=0.0
+          check_crossing=anan/anan
+          return
         endif
       enddo
 

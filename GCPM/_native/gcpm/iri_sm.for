@@ -16,6 +16,12 @@ c
 
 	common /irioutput/ rz12,f107,ne,nh,nhe,no
 
+c  Time of the last real IRI evaluation, i.e. the time that rz12 and f107 in
+c  /irioutput/ belong to. Read by ne_inner_ps to detect stale values.
+	integer*4 iri_t1,iri_t2
+	common /iritime/ iri_t1,iri_t2
+	data iri_t1/-99/,iri_t2/-99/
+
 	logical iri_initialized
 	save iri_initialized
 	data iri_initialized/.false./
@@ -65,6 +71,9 @@ c	  print*,'iri called with:'
 c	  print*,blatd,blongd,yyyy,-ddd,dhour,aheight
 	call iri_sub(jf,jmag,blatd,blongd,yyyy,-ddd,dhour,
      &		aheight,aheight,delh,outf,oarr)
+c  record which time the /irioutput/ values set below are for
+	  iri_t1=itime(1)
+	  iri_t2=itime(2)
 c	  print*,'density returned=',outf(1,1),oarr(2)
 	  outf(1,1)=amax1(0.0,outf(1,1))
 
