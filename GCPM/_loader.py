@@ -39,7 +39,7 @@ _lib_gcpm_v24.argtypes = [
     c_float_ptr,  # z
     c_int_ptr,    # year
     c_int_ptr,    # doy
-    c_float_ptr,  # ut
+    c_int_ptr,    # ms (milliseconds of day)
     c_float_ptr,  # kp
     ct.c_int,     # n
     c_float_ptr,  # ne  (output)
@@ -58,7 +58,7 @@ _lib_gcpm_v24_native.argtypes = [
     c_float_ptr,  # alatr
     c_int_ptr,    # year
     c_int_ptr,    # doy
-    c_float_ptr,  # ut
+    c_int_ptr,    # ms (milliseconds of day)
     c_float_ptr,  # kp
     ct.c_int,     # n
     c_float_ptr,  # ne  (output)

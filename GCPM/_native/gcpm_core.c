@@ -56,9 +56,11 @@ static int _valid_pos(float r, float amlt, float alatr) {
            && amlt >= 0.0f && amlt <= 24.0f;
 }
 
-static void _build_itime(int year_i, int doy_i, float ut_i, int *itime) {
-    itime[0] = year_i * 1000 + doy_i;       /* yeardoy format */
-    itime[1] = (int)(ut_i * 3600000.0f);    /* milliseconds of day */
+static void _build_itime(int year, int doy, int ms, int *itime) {
+    if (ms < 0) ms = 0;
+    if (ms > 86399999) ms = 86399999;
+    itime[0] = year * 1000 + doy;    /* yeardoy format */
+    itime[1] = ms;                   /* milliseconds of day */
 }
 
 /* ------------------------------------------------------------------ */
@@ -66,7 +68,7 @@ static void _build_itime(int year_i, int doy_i, float ut_i, int *itime) {
 /* ------------------------------------------------------------------ */
 
 void GCPM_v24(float *x, float *y, float *z,
-              int *year, int *doy, float *ut,
+              int *year, int *doy, int *ms,
               float *kp, int n,
               float *ne, float *nH, float *nHe, float *nO,
               int verbose) {
@@ -86,7 +88,7 @@ void GCPM_v24(float *x, float *y, float *z,
             printf("\rCalculating %6.2f%%", ((float)(100 * (i + 1))) / n);
             fflush(stdout);
         }
-        _build_itime(year[i], doy[i], ut[i], itime);
+        _build_itime(year[i], doy[i], ms[i], itime);
 
         if (_valid_pos(r[i], amlt[i], alatr[i])) {
             gcpm_v24_(itime, &r[i], &amlt[i], &alatr[i], &kp[i], tmp);
@@ -110,7 +112,7 @@ void GCPM_v24(float *x, float *y, float *z,
 /* ------------------------------------------------------------------ */
 
 void GCPM_v24_native(float *r, float *amlt, float *alatr,
-                     int *year, int *doy, float *ut,
+                     int *year, int *doy, int *ms,
                      float *kp, int n,
                      float *ne, float *nH, float *nHe, float *nO,
                      int verbose) {
@@ -124,7 +126,7 @@ void GCPM_v24_native(float *r, float *amlt, float *alatr,
             printf("\rCalculating %6.2f%%", ((float)(100 * (i + 1))) / n);
             fflush(stdout);
         }
-        _build_itime(year[i], doy[i], ut[i], itime);
+        _build_itime(year[i], doy[i], ms[i], itime);
 
         if (_valid_pos(r[i], amlt[i], alatr[i])) {
             gcpm_v24_(itime, &r[i], &amlt[i], &alatr[i], &kp[i], tmp);

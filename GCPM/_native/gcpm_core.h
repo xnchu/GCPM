@@ -21,16 +21,18 @@ void getlibpath_(char *libpath, int *lp, long int n);
 extern void gcpm_v24_(int *itime, float *r, float *amlt, float *alatr,
                       float *akp, float *outn);
 
+/* In both interfaces ms is the time of day (UTC) in milliseconds, one per point */
+
 /* SM Cartesian interface */
 void GCPM_v24(float *x, float *y, float *z,
-              int *year, int *doy, float *ut,
+              int *year, int *doy, int *ms,
               float *kp, int n,
               float *ne, float *nH, float *nHe, float *nO,
               int verbose);
 
 /* Native dipole interface */
 void GCPM_v24_native(float *r, float *amlt, float *alatr,
-                     int *year, int *doy, float *ut,
+                     int *year, int *doy, int *ms,
                      float *kp, int n,
                      float *ne, float *nH, float *nHe, float *nO,
                      int verbose);

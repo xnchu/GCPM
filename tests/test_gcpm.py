@@ -431,6 +431,234 @@ print('completed')
     assert result.returncode == 0 and 'completed' in result.stdout, result.stderr
 
 
+# A satellite track: (r, mlt, lat_deg, time, kp), all different at every point.
+TRACK = [
+    (1.094, 22.0, 40.0, '2015-03-17T12:00', 2.0),     # 600 km altitude
+    (1.047, 12.0, 0.0, '2015-03-17T12:01', 2.3),      # 300 km altitude
+    (1.8, 2.0, -40.0, '2009-01-10T03:00', 1.0),
+    (2.5, 0.0, 0.0, '2015-03-18T00:00', 2.0),         # plasmasphere
+    (2.5, 0.0, 0.0, '2015-03-18T00:00', 5.0),         # the same point and time, other Kp
+    (2.5, 0.0, 0.0, '2015-06-18T00:00', 5.0),         # the same point and Kp, other day
+    (4.0, 12.0, 80.0, '2014-12-31T23:59:59.999', 2.7),  # polar cap
+    (6.0, 1.0, 0.0, '2003-10-30T03:00', 5.0),         # trough
+    (4.0, 20.0, 0.0, '2003-10-30T03:00:00.001', 8.0),
+    (5.0, 18.0, 10.0, '2020-02-29T18:30', 0.3),       # plasmapause
+    (3.0, 3.0, -80.0, '2012-07-15T06:00', 4.0),       # polar cap, south
+    (3.0, 9.0, 25.0, '2024-05-11T09:45', 9.0),
+]
+
+
+def _to_cartesian(r, mlt, lat_deg):
+    phi, lat = (np.asarray(mlt) - 12.0) * np.pi / 12.0, np.radians(lat_deg)
+    return r * np.cos(lat) * np.cos(phi), r * np.cos(lat) * np.sin(phi), r * np.sin(lat)
+
+
+@pytest.mark.parametrize('interface', ['cartesian', 'native'])
+def test_track_equals_point_by_point_calls(interface):
+    from GCPM import gcpm_v24
+    r, mlt, lat, time, kp = (np.array(column) for column in zip(*TRACK))
+    if interface == 'native':
+        call, position = gcpm_v24.native, (r, mlt, np.radians(lat))
+    else:
+        call, position = gcpm_v24, _to_cartesian(r, mlt, lat)
+    track = np.array(call(*position, time.astype('datetime64[ms]'), kp))
+    assert track.shape == (4, len(TRACK)) and np.all(np.isfinite(track))
+    # in reverse order, so that every point follows another one than in the track
+    for i in reversed(range(len(TRACK))):
+        single = np.array(call(*(p[i] for p in position), TRACK[i][3], TRACK[i][4]))
+        np.testing.assert_array_equal(track[:, i], single[:, 0], err_msg=str(TRACK[i]))
+
+
+def test_output_has_the_broadcast_shape():
+    from GCPM import gcpm_v24
+
+    def check(shape, *args, call=gcpm_v24):
+        out = call(*args)
+        for a in out:
+            assert a.shape == shape and a.dtype == np.float32
+            assert a.flags.c_contiguous and a.flags.writeable
+        return out[0]
+
+    one = check((1,), 3.0, 0.0, 0.0, T0, 2.0)[0]
+    two = check((1,), 4.0, 0.0, 0.0, T0, 2.0)[0]
+    assert one != two
+    np.testing.assert_array_equal(check((2,), [3.0, 4.0], 0.0, 0.0, T0, 2.0), [one, two])
+    # not symmetric, so that reading a Fortran-ordered array in memory order would show
+    x = np.array([[3.0, 4.0, 4.0], [4.0, 3.0, 3.0]])
+    for grid in (x, np.asfortranarray(x)):
+        np.testing.assert_array_equal(check((2, 3), grid, 0.0, 0.0, T0, 2.0),
+                                      [[one, two, two], [two, one, one]])
+    np.testing.assert_array_equal(check((2, 1), [[3.0], [4.0]], 0.0, 0.0, [T0], [2.0]), [[one], [two]])
+
+    kp = [1.0, 2.0, 5.0]
+    single = [gcpm_v24(4.0, 0.0, 0.0, T0, k)[0][0] for k in kp]
+    np.testing.assert_array_equal(check((3,), 4.0, 0.0, 0.0, T0, kp), single)
+
+
+@pytest.mark.parametrize('interface', ['cartesian', 'native'])
+def test_positions_and_times_broadcast_to_a_grid(interface):
+    from GCPM import gcpm_v24
+    call, y = (gcpm_v24, 0.0) if interface == 'cartesian' else (gcpm_v24.native, 12.0)
+    x = np.array([[2.0], [3.0], [4.5]])
+    time = np.array(['2015-03-17T12:00', '2015-03-17T18:00', '2015-09-01T00:00', '2009-01-10T03:00'],
+                    dtype='datetime64[m]')
+    grid = np.array(call(x, y, 0.0, time, 2.0))
+    assert grid.shape == (4, 3, 4)
+    for i in range(3):
+        for j in range(4):
+            single = np.array(call(x[i, 0], y, 0.0, time[j], 2.0))
+            np.testing.assert_array_equal(grid[:, i, j], single[:, 0])
+
+
+@pytest.mark.parametrize('args', [([], [], [], T0, 2.0), ([], 0.0, 0.0, T0, 2.0),
+                                  (3.0, 0.0, 0.0, [], 2.0), (3.0, 0.0, 0.0, T0, [])])
+def test_empty_input_returns_empty_arrays(args):
+    from GCPM import gcpm_v24
+    for call in (gcpm_v24, gcpm_v24.native):
+        out = call(*args)
+        assert len(out) == 4 and all(a.shape == (0,) and a.dtype == np.float32 for a in out)
+    assert gcpm_v24(np.empty((0, 3)), 0.0, 0.0, T0, [1.0, 2.0, 3.0])[0].shape == (0, 3)
+    assert gcpm_v24(3.0, 0.0, 0.0, np.array([]))[0].shape == (0,)
+
+
+def test_time_types_are_equivalent():
+    import datetime as dt
+    from GCPM import gcpm_v24
+    from GCPM.gcpm_v24 import _parse_time
+    noon, zone = np.datetime64('2015-03-17T12:00', 'ms'), dt.timezone(dt.timedelta(hours=2))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for time in (noon.astype('datetime64[ns]'), '2015-03-17T12:00',
+                     dt.datetime(2015, 3, 17, 12), dt.datetime(2015, 3, 17, 14, tzinfo=zone),
+                     dt.datetime(2015, 3, 17, 12, tzinfo=dt.timezone.utc),
+                     '2015-03-17T12:00Z', '2015-03-17T14:00+02:00', '2015-03-17T07:00:00-0500',
+                     '2015-03-17T07:00-05', np.array('2015-03-17T12:00Z')):
+            parsed = _parse_time(time)
+            assert parsed.shape == () and parsed == noon, time
+        # more decimals than NumPy can hold in 64 bits at this date; they are truncated
+        for time in ('2015-03-17T12:00:00.0009999999999', '2015-03-17T12:00:00.000999999999999Z'):
+            assert _parse_time(time) == noon, time
+        assert _parse_time('2015-03-17T12:00:00.1239999999') == noon + np.timedelta64(123, 'ms')
+        # a date without a time ends like a string with an offset, but has none
+        for time in ('2015-03-17', dt.date(2015, 3, 17), np.datetime64('2015-03-17')):
+            assert _parse_time(time) == np.datetime64('2015-03-17T00:00'), time
+
+        expected = gcpm_v24(4.0, 0.0, 0.0, dt.datetime(2015, 3, 17, 12), 2.0)
+        aware = gcpm_v24(4.0, 0.0, 0.0, dt.datetime(2015, 3, 17, 14, tzinfo=zone), 2.0)
+        np.testing.assert_array_equal(aware, expected)
+        np.testing.assert_array_equal(gcpm_v24(4.0, 0.0, 0.0, dt.date(2015, 3, 17), 2.0),
+                                      gcpm_v24(4.0, 0.0, 0.0, '2015-03-17T00:00', 2.0))
+
+
+def test_time_arrays_are_equivalent():
+    import datetime as dt
+    from GCPM import gcpm_v24
+    from GCPM.gcpm_v24 import _parse_time
+    expected = np.array(['2015-03-17T12:00', '2016-12-31T00:00'], dtype='datetime64[ms]')
+    strings = ['2015-03-17T14:00+02:00', '2016-12-31']
+    mixed = [dt.datetime(2015, 3, 17, 12), dt.date(2016, 12, 31)]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for time in (expected.astype('datetime64[us]'), strings, tuple(strings), np.array(strings),
+                     mixed, np.array(mixed, dtype=object), list(expected)):
+            np.testing.assert_array_equal(_parse_time(time), expected)
+        np.testing.assert_array_equal(_parse_time([strings, strings]), [expected, expected])
+        np.testing.assert_array_equal(gcpm_v24(4.0, 0.0, 0.0, strings, 2.0),
+                                      gcpm_v24(4.0, 0.0, 0.0, expected, 2.0))
+
+
+def test_pandas_times():
+    pd = pytest.importorskip("pandas")
+    from GCPM import gcpm_v24
+    from GCPM.gcpm_v24 import _parse_time
+    noon = np.datetime64('2015-03-17T12:00')
+    naive, aware = pd.Timestamp('2015-03-17T12:00'), pd.Timestamp('2015-03-17T05:00', tz='US/Pacific')
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for time in (naive, aware):
+            assert _parse_time(time) == noon
+            for sequence in ([time], pd.Series([time]), pd.DatetimeIndex([time])):
+                np.testing.assert_array_equal(_parse_time(sequence), [noon])
+        np.testing.assert_array_equal(gcpm_v24(4.0, 0.0, 0.0, aware, 2.0),
+                                      gcpm_v24(4.0, 0.0, 0.0, naive, 2.0))
+    with pytest.raises(ValueError, match="NaT"):
+        gcpm_v24(3.0, 0.0, 0.0, [naive, pd.NaT])
+
+
+def test_one_bad_value_in_an_array_raises():
+    from GCPM import gcpm_v24
+    for call in (gcpm_v24, gcpm_v24.native):
+        with pytest.raises(ValueError, match="Date 2030-01-02 is outside the supported range "
+                                             "1958-01-01 to 2027-11-30.* 2 of the 3 times"):
+            call(3.0, 0.0, 0.0, [T0, '2030-01-02', '1940-01-01'])
+        for bad in (10.0, -1.0, np.nan):
+            with pytest.raises(ValueError, match=f"^Kp must be between 0 and 9, got {bad}"):
+                call([3.0, 4.0, 5.0], 0.0, 0.0, T0, kp=[2.0, bad, 3.0])
+        for time in (np.datetime64('NaT'), [T0, 'NaT'], np.array([T0, 'NaT'], dtype='datetime64[s]')):
+            with pytest.raises(ValueError, match="NaT"):
+                call(3.0, 0.0, 0.0, time)
+
+
+def test_shapes_that_do_not_broadcast_raise():
+    from GCPM import gcpm_v24
+    with pytest.raises(ValueError, match=r"x \(2,\), y \(3,\)"):
+        gcpm_v24([3.0, 4.0], [0.0, 0.0, 0.0], 0.0, T0)
+    with pytest.raises(ValueError, match=r"r \(3,\).*time \(2,\)"):
+        gcpm_v24.native([3.0, 4.0, 5.0], 0.0, 0.0, [T0, T0])
+    with pytest.raises(ValueError, match=r"x \(3,\).*kp \(2,\)"):
+        gcpm_v24([3.0, 4.0, 5.0], 0.0, 0.0, T0, kp=[1.0, 2.0])
+
+
+@pytest.mark.parametrize('time', [np.array([20150601, 20150602]), [20150601], np.array([2015.5]),
+                                  1.5, True, None, [T0, None]])
+def test_unsupported_time_types_raise(time):
+    from GCPM import gcpm_v24
+    for call in (gcpm_v24, gcpm_v24.native):
+        with pytest.raises(TypeError, match="^time must be"):
+            call(3.0, 0.0, 0.0, time)
+
+
+@pytest.mark.parametrize('time, expected', [
+    (['2026-06-01', T0, '2026-08-01', '2026-07-01'],
+     ["end on 2025-08-18", "3 of the 4 times, the latest on 2026-08-01"]),
+    (['1990-06-01', T0, '1986-08-01'], ["2 of the 3 times are before 2000, the earliest in 1986"]),
+])
+def test_array_of_dates_warns_once_from_the_caller(time, expected):
+    from GCPM import gcpm_v24
+    for call in (gcpm_v24, gcpm_v24.native):
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            call(4.0, 0.0, 0.0, time)
+        assert len(w) == 1 and issubclass(w[0].category, UserWarning)
+        assert all(text in str(w[0].message) for text in expected), w[0].message
+        assert w[0].filename == __file__
+
+
+def test_position_warnings_come_from_the_caller():
+    from GCPM import gcpm_v24
+    for call, args, text in ((gcpm_v24, (0.5, 0.0, 0.0), "inside Earth"),
+                             (gcpm_v24.native, (0.5, 12.0, 0.0), "inside Earth"),
+                             (gcpm_v24.native, (3.0, 12.0, 2.0), "alatr")):
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            call(*args, T0)
+        assert len(w) == 1 and text in str(w[0].message), [str(x.message) for x in w]
+        assert w[0].filename == __file__
+
+
+def test_time_just_before_midnight_stays_on_its_day():
+    # as float32 hours these times were 24.0 and were passed on as 86,400,000 ms of the day
+    from GCPM.gcpm_v24 import _parse_time, _time_fields
+    times = ['2015-03-17T23:59:59.999', '2015-03-17T23:59:59.9999', '2016-12-31T23:59:59.999999999',
+             '1960-02-29T23:59:59.9999', '1960-03-01T00:00:00.001']
+    year, doy, ms = _time_fields(_parse_time(times))
+    assert year.dtype == doy.dtype == ms.dtype == np.int32
+    np.testing.assert_array_equal(year, [2015, 2015, 2016, 1960, 1960])
+    np.testing.assert_array_equal(doy, [76, 76, 366, 60, 61])
+    np.testing.assert_array_equal(ms, [86399999, 86399999, 86399999, 86399999, 1])
+    assert np.all(np.isfinite(_native(4.0, 12, 0, times[0], 2.0)))
+
+
 mpl = pytest.importorskip("matplotlib")
 mpl.use("Agg")
 

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+- `gcpm_v24` and `gcpm_v24.native` accept arrays for `time` and `kp`, so that a satellite track can be
+  evaluated in one call. The result is identical to calling the function once for each point.
+- The positions, `time` and `kp` are broadcast against each other with the NumPy rules, and the
+  densities are returned in the broadcast shape, which can have any number of dimensions.
+- `time` also accepts `datetime.date` (midnight UTC), timezone-aware datetimes, and strings with `Z` or
+  a UTC offset. Times with a time zone are converted to UTC.
+
 ### Fixed
 - Densities along field lines above the ionosphere were far too high: by a median factor of about
   3,000 off the equator at L 6 to 15, and by up to 10⁵, against the test output shipped with the
@@ -53,8 +61,20 @@
   zero and its test for a point below the F2 peak was never true. No density changes: below the
   peak the blend that follows already gives the IRI density (2,220 sample points and 60 points on
   cached field lines are bit-identical).
+- The time of day passed to the model is never more than 86,399,999 ms. A time within about 3 ms
+  before midnight was rounded to 24.0 hours in single precision and passed as 86,400,000 ms.
+  Densities do not change: the Fortran converts the milliseconds back to hours in single precision,
+  which is 24.0 on the same day in both cases.
+- A time string with ten or more decimals of a second and no UTC offset
+  (`'2015-03-17T12:00:00.1234567890'`) is truncated to milliseconds. NumPy read it in a unit too
+  fine for the date, and the model was evaluated for a date near 1970 without an error.
 
 ### Changed
+- N-dimensional position arrays give densities of the same shape. They were flattened before.
+- Position arrays of the same size but different shapes are broadcast, or raise `ValueError` if that
+  is not possible. They were flattened and paired in order before.
+- Times are passed to the model as whole milliseconds. They were passed as hours in single precision
+  and converted back, which could move a time by up to about 3 ms.
 - The tutorial figures and the outputs in `examples/tutorial.ipynb` are regenerated with the
   NeQuick topside.
 

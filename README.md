@@ -7,7 +7,7 @@ A Python wrapper for the **Global Core Plasma Model (GCPM) v2.4** with integrate
 ## Features
 
 - Python interface to the GCPM v2.4 Fortran model via ctypes
-- Vectorized computation over arrays of positions
+- Vectorized computation over arrays of positions, times and Kp
 - Two coordinate conventions: SM Cartesian and native dipole
 - Built-in equatorial and meridional slice plotting
 
@@ -54,6 +54,22 @@ ne, nH, nHe, nO = gcpm_v24(r, np.zeros_like(r), np.zeros_like(r),
 ```
 
 ![Radial density profile](examples/figures/tutorial_radial_profile.png)
+
+### Satellite track
+
+Time and Kp can be arrays too, with one value per point:
+
+```python
+import numpy as np
+
+n = 5
+time = np.datetime64('2015-03-17T06:00') + np.arange(n) * np.timedelta64(10, 'm')
+x = np.linspace(2.0, 4.0, n)
+y = np.linspace(-1.0, 1.0, n)
+z = np.linspace(0.0, 0.5, n)
+kp = np.array([4.7, 4.7, 5.0, 5.3, 5.3])
+ne, nH, nHe, nO = gcpm_v24(x, y, z, time, kp)  # each of shape (5,)
+```
 
 ### Native dipole coordinates
 
@@ -149,16 +165,26 @@ Compute plasma densities at SM Cartesian positions.
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `x, y, z` | float or array | SM Cartesian coordinates (R_E) |
-| `time` | datetime64, datetime, or str | UTC date/time (ISO-8601, e.g. `'2015-03-17T12:00'`) |
-| `kp` | float | Kp geomagnetic index (0–9, default 1.0) |
+| `time` | datetime64, datetime, date, str, or array of these | UTC date/time (strings in ISO-8601, e.g. `'2015-03-17T12:00'`) |
+| `kp` | float or array | Kp geomagnetic index (0–9, default 1.0) |
 
 **Returns:** `(ne, nH, nHe, nO)` — number densities in cm⁻³ as float32 arrays. Positions that are not
-finite give NaN, as do points where the model's plasmapause search does not converge (seen for
-Kp ≤ 0.5 and L < 2 in the dusk to pre-midnight sector, in June 1986 at solar minimum).
+finite give NaN, as would a point where the model's plasmapause search failed to converge.
+
+**Shapes:** the positions, `time` and `kp` are broadcast against each other with the NumPy rules, and
+the returned arrays have the broadcast shape. For example, `x` of shape `(3, 1)` and `time` of shape
+`(4,)` give densities of shape `(3, 4)`. If all inputs are scalars the shape is `(1,)`. Inputs that
+cannot be broadcast raise `ValueError`.
+
+**Time zone:** a datetime or string without a time zone is taken as UTC. A timezone-aware datetime
+(including `pandas.Timestamp`) and a string with `Z` or a UTC offset (`'2015-03-17T14:00+02:00'`) are
+converted to UTC. A `datetime.date` is midnight UTC of that day. Times are truncated to milliseconds.
+Any other type, such as an integer, raises `TypeError`.
 
 **Date range:** `time` must be from 1958-01-01 to 2027-11-30, the range of the IRI-2020 solar index file
-shipped with the package; other dates raise `ValueError`. Measured Ap/F10.7 indices end on 2025-08-18;
-later dates give a warning because IRI-2020 uses predicted values for them.
+shipped with the package; if any time is outside it the call raises `ValueError`, as it does for a Kp
+outside 0–9 or a `NaT`. Measured Ap/F10.7 indices end on 2025-08-18; later dates give one warning per
+call because IRI-2020 uses predicted values for them.
 
 **Threads:** calls from several threads are safe but run one at a time, because the Fortran library
 keeps its state in static memory. Use separate processes to run in parallel.

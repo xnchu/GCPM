@@ -53,23 +53,20 @@ def plot_equator_slice(time, kp=1.0, Rmax=10.0, dR=0.5, zlog=True, cmap="jet", v
 
     # Mask out points inside the Earth (r < 1 R_E) to avoid warnings
     r = np.sqrt(xc**2 + yc**2)
-    valid = r.ravel() >= 1.0
-    shape = xc.shape
-    n = xc.size
+    valid = r >= 1.0
 
-    ne  = np.full(n, np.nan, dtype='float32')
-    nH  = np.full(n, np.nan, dtype='float32')
-    nHe = np.full(n, np.nan, dtype='float32')
-    nO  = np.full(n, np.nan, dtype='float32')
+    ne  = np.full(xc.shape, np.nan, dtype='float32')
+    nH  = np.full(xc.shape, np.nan, dtype='float32')
+    nHe = np.full(xc.shape, np.nan, dtype='float32')
+    nO  = np.full(xc.shape, np.nan, dtype='float32')
 
     if valid.any():
         ne[valid], nH[valid], nHe[valid], nO[valid] = gcpm_v24(
-            xc.ravel()[valid], yc.ravel()[valid], zc.ravel()[valid],
+            xc[valid], yc[valid], zc[valid],
             time, kp=kp, verbose=verbose,
         )
 
-    results = [ne.reshape(shape), nH.reshape(shape),
-               nHe.reshape(shape), nO.reshape(shape)]
+    results = [ne, nH, nHe, nO]
 
     xe, ye = np.meshgrid(edges, edges)
 
