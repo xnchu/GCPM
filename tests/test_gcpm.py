@@ -270,6 +270,20 @@ def test_bridge_reaches_equatorial_density_where_it_rises_with_height():
     np.testing.assert_allclose(out, (47952.95, 38427.98, 1136.201, 8388.763), rtol=1e-3)
 
 
+def test_points_below_f2_peak_do_not_depend_on_cached_field_line():
+    # A point below the F2 peak that follows a point higher on the same field line reuses
+    # the bridge fit of that field line and is then recognised by r <= rf2. rf2 was
+    # declared real*8 in the caller and real in the routine that sets it.
+    from GCPM import gcpm_v24
+    for al, mlt in ((1.3, 14.0), (2.0, 3.0), (4.0, 12.0)):
+        r = 1.0 + np.array([800.0, 150.0, 200.0, 240.0, 300.0]) / 6371.0
+        lat = np.degrees(np.arccos(np.sqrt(r / al)))
+        together = _native(r, np.full(r.size, mlt), lat, T0, 2.0)
+        for i in range(r.size):
+            gcpm_v24(3.0, 0.0, 0.0, '2015-03-18T12:00')  # another time, so nothing is cached
+            np.testing.assert_array_equal(_native(r[i], mlt, lat[i], T0, 2.0)[:, 0], together[:, i])
+
+
 def test_polar_cap_call_at_other_time_has_no_effect():
     point = (4.0, 12, 0, '2014-03-17T12:00', 2.0)
     before = _native(*point)

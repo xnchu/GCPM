@@ -19,8 +19,9 @@ c
 	real ne_iri_ps_trough,aheight,alatr,transh,alpha
 	real outf(20,1000),oarr(100),eq_iri_ps_trough
 	real ano,co,along,eq_bridge,swtch1,switchon
-	real switchh,switchw,anref,href,pw
-	real*8 rf2
+c  rf2 is real, as the dummy argument of iri_ps_bridge that sets it. It was
+c  real*8 here, so that the test r.le.rf2 below read a value near zero.
+	real switchh,switchw,anref,href,pw,rf2
 	integer*4 itime(2),itime1_o,itime2_o,istat
 	data re/6371.0/
 	data amlt_o/-99.0/akp_o/-99.0/,al_o/-99.0/

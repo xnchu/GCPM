@@ -48,6 +48,11 @@
   to 12,100 cm⁻³ at L 1.16, between 38,000 at L 1.10 and 17,800 at L 1.25; it now falls steadily
   (34,600 cm⁻³ at L 1.16). Densities on these field lines rise by up to a factor of 3.4 in the
   sample, between about 350 km altitude and the equator. No other density changes.
+- `rf2`, the radial distance of the F2 peak on a field line, has one type. It was `real*8` in
+  `ne_iri_ps_trough` and `real` in `iri_ps_bridge`, which sets it, so the caller read a value near
+  zero and its test for a point below the F2 peak was never true. No density changes: below the
+  peak the blend that follows already gives the IRI density (2,220 sample points and 60 points on
+  cached field lines are bit-identical).
 
 ### Changed
 - The tutorial figures and the outputs in `examples/tutorial.ipynb` are regenerated with the
