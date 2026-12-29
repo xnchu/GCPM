@@ -245,7 +245,7 @@ def gcpm_v24(
         time zone is taken as UTC; one with a time zone or UTC offset is
         converted to UTC. A datetime.date is midnight UTC of that day.
         Must be within the range of the IRI-2020 solar index file
-        (1958-01-01 to 2027-11-30 for the shipped file).
+        (1958-01-01 to 2028-11-30 for the shipped file).
     kp : float or array-like, optional
         Planetary Kp geomagnetic index, 0-9 (default 1.0).
     verbose : bool, optional
@@ -311,7 +311,7 @@ def _gcpm_v24_native(
         time zone is taken as UTC; one with a time zone or UTC offset is
         converted to UTC. A datetime.date is midnight UTC of that day.
         Must be within the range of the IRI-2020 solar index file
-        (1958-01-01 to 2027-11-30 for the shipped file).
+        (1958-01-01 to 2028-11-30 for the shipped file).
     kp : float or array-like, optional
         Planetary Kp geomagnetic index, 0-9 (default 1.0).
     verbose : bool, optional

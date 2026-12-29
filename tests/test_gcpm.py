@@ -2,6 +2,9 @@
 test_gcpm.py — pytest suite for GCPM package
 Author: Xiangning Chu (chuxiangning_at_gmail.com)
 """
+import calendar
+import datetime
+import importlib.util
 import os
 import subprocess
 import sys
@@ -12,6 +15,44 @@ import pytest
 
 TIME = np.datetime64('2015-06-01T12:00')
 KP   = 1.0
+
+IRI_DIR = os.path.join(importlib.util.find_spec('GCPM').submodule_search_locations[0],
+                       '_native', 'iri-2020')
+
+
+def _read_index_files():
+    """
+    Records of the shipped IRI index files, read here without the package.
+
+    Returns (first month, last month) of ig_rz.dat as (year, month), its IG12
+    and Rz12 values, and the lines of apf107.dat.
+    """
+    with open(os.path.join(IRI_DIR, 'ig_rz.dat')) as f:
+        lines = [line for line in f.read().splitlines() if line.strip()]
+    m0, y0, m1, y1 = (int(v) for v in lines[1].split(',')[:4])
+    values = [float(v) for line in lines[2:] for v in line.split(',') if v.strip()]
+    with open(os.path.join(IRI_DIR, 'apf107.dat')) as f:
+        records = f.read().splitlines()
+    return ((y0, m0), (y1, m1)), values, records
+
+
+def _record_date(record):
+    """Date of an apf107.dat record (two-digit year, the file starts in 1958)."""
+    yy, month, day = int(record[0:3]), int(record[3:6]), int(record[6:9])
+    return datetime.date(yy + (1900 if yy >= 58 else 2000), month, day)
+
+
+# The dates the package must report for the shipped files. They change when the
+# files are refreshed, so the tests take them from the files.
+_months, _, _records = _read_index_files()
+FIRST_DAY = datetime.date(*_months[0], 1)
+LAST_DAY = datetime.date(*_months[1], calendar.monthrange(*_months[1])[1])
+LAST_MEASURED = _record_date(_records[-1])
+SUPPORTED_RANGE = f"{FIRST_DAY} to {LAST_DAY}"
+
+
+def _days_after(date, days):
+    return str(date + datetime.timedelta(days=days))
 
 
 def test_import():
@@ -330,20 +371,43 @@ def test_density_falls_with_latitude_at_fixed_equatorial_distance():
         assert ne[1] < 1.5 * ne[0], ne
 
 
-@pytest.mark.parametrize('date', ['1946-06-01T12:00', '1957-12-31T23:59', '2027-12-01T00:00',
-                                  '2035-06-01T12:00'])
+def test_shipped_index_files_have_the_layout_iri_reads():
+    # so that a refreshed file with another layout fails here and not inside IRI
+    from GCPM.gcpm_v24 import _last_measured_date, _supported_date_range
+    months, values, records = _read_index_files()
+    assert months[0] == (1958, 1)
+    # one value per month and one more month at each end, for IG12 and then for Rz12
+    n = (months[1][0] - months[0][0]) * 12 + months[1][1] - months[0][1] + 3
+    assert len(values) == 2 * n
+    assert n <= 1600  # the size of IRI's arrays in read_ig_rz
+    # one record of 54 characters per day from 1958-01-01, without gaps
+    assert len(records) <= 27000  # the size of IRI's arrays in readapf107
+    assert all(len(record) == 54 for record in records)
+    assert _record_date(records[0]) == datetime.date(1958, 1, 1)
+    assert LAST_MEASURED == _record_date(records[0]) + datetime.timedelta(days=len(records) - 1)
+    for i in range(0, len(records), 365):
+        assert _record_date(records[i]) == datetime.date(1958, 1, 1) + datetime.timedelta(days=i)
+    assert FIRST_DAY < LAST_MEASURED < LAST_DAY
+
+    assert _supported_date_range() == (np.datetime64(FIRST_DAY), np.datetime64(LAST_DAY))
+    assert _last_measured_date() == np.datetime64(LAST_MEASURED)
+
+
+@pytest.mark.parametrize('date', ['1946-06-01T12:00', _days_after(FIRST_DAY, -1) + 'T23:59',
+                                  _days_after(LAST_DAY, 1) + 'T00:00',
+                                  _days_after(LAST_DAY, 2750) + 'T12:00'])
 def test_out_of_range_date_raises_and_leaves_later_calls_alone(date):
     from GCPM import gcpm_v24
-    with pytest.raises(ValueError, match="1958-01-01 to 2027-11-30"):
+    with pytest.raises(ValueError, match=SUPPORTED_RANGE):
         gcpm_v24(3.0, 0.0, 0.0, date)
-    with pytest.raises(ValueError, match="1958-01-01 to 2027-11-30"):
+    with pytest.raises(ValueError, match=SUPPORTED_RANGE):
         gcpm_v24.native(3.0, 12.0, 0.0, date)
     ne, *_ = gcpm_v24(4.0, 0.0, 0.0, T0, kp=2.0)
     np.testing.assert_allclose(ne, 118.504486, rtol=1e-3)
 
 
 @pytest.mark.filterwarnings('ignore')
-@pytest.mark.parametrize('date', ['1958-01-01T00:00', '2027-11-30T23:59:59.999'])
+@pytest.mark.parametrize('date', [f'{FIRST_DAY}T00:00', f'{LAST_DAY}T23:59:59.999'])
 def test_first_and_last_supported_dates_are_finite(date):
     out = _native([3.0, 3.0, 1.05, 4.0], [0, 12, 6, 12], [0, 0, 30, 80], date, 2.0)
     assert np.all(np.isfinite(out)) and np.all(out[0] > 0)
@@ -354,10 +418,10 @@ def test_date_after_measured_indices_warns_once():
     for call in (gcpm_v24, gcpm_v24.native):
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
-            call([3.0, 4.0], [0.0, 0.0], [0.0, 0.0], '2026-06-01T12:00')
+            call([3.0, 4.0], [0.0, 0.0], [0.0, 0.0], _days_after(LAST_MEASURED, 1) + 'T00:00')
         assert len(w) == 1
         assert issubclass(w[0].category, UserWarning)
-        assert "2025-08-18" in str(w[0].message)
+        assert str(LAST_MEASURED) in str(w[0].message)
         assert w[0].filename == __file__
 
 
@@ -365,7 +429,7 @@ def test_last_measured_date_does_not_warn():
     from GCPM import gcpm_v24
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        gcpm_v24(3.0, 0.0, 0.0, '2025-08-18T12:00')
+        gcpm_v24(3.0, 0.0, 0.0, f'{LAST_MEASURED}T23:59:59.999')
 
 
 def test_native_amlt_is_periodic():
@@ -588,9 +652,10 @@ def test_pandas_times():
 def test_one_bad_value_in_an_array_raises():
     from GCPM import gcpm_v24
     for call in (gcpm_v24, gcpm_v24.native):
-        with pytest.raises(ValueError, match="Date 2030-01-02 is outside the supported range "
-                                             "1958-01-01 to 2027-11-30.* 2 of the 3 times"):
-            call(3.0, 0.0, 0.0, [T0, '2030-01-02', '1940-01-01'])
+        late = _days_after(LAST_DAY, 400)
+        with pytest.raises(ValueError, match=f"Date {late} is outside the supported range "
+                                             f"{SUPPORTED_RANGE}.* 2 of the 3 times"):
+            call(3.0, 0.0, 0.0, [T0, late, '1940-01-01'])
         for bad in (10.0, -1.0, np.nan):
             with pytest.raises(ValueError, match=f"^Kp must be between 0 and 9, got {bad}"):
                 call([3.0, 4.0, 5.0], 0.0, 0.0, T0, kp=[2.0, bad, 3.0])
@@ -619,8 +684,8 @@ def test_unsupported_time_types_raise(time):
 
 
 @pytest.mark.parametrize('time, expected', [
-    (['2026-06-01', T0, '2026-08-01', '2026-07-01'],
-     ["end on 2025-08-18", "3 of the 4 times, the latest on 2026-08-01"]),
+    ([_days_after(LAST_MEASURED, 10), T0, _days_after(LAST_MEASURED, 70), _days_after(LAST_MEASURED, 40)],
+     [f"end on {LAST_MEASURED}", f"3 of the 4 times, the latest on {_days_after(LAST_MEASURED, 70)}"]),
     (['1990-06-01', T0, '1986-08-01'], ["2 of the 3 times are before 2000, the earliest in 1986"]),
 ])
 def test_array_of_dates_warns_once_from_the_caller(time, expected):

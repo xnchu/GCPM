@@ -77,6 +77,14 @@
   and converted back, which could move a time by up to about 3 ms.
 - The tutorial figures and the outputs in `examples/tutorial.ipynb` are regenerated with the
   NeQuick topside.
+- The IRI index files `apf107.dat` and `ig_rz.dat` are replaced by the versions of 2026-07-31 from
+  <https://irimodel.org/indices/>. Measured Ap/F10.7 indices now end on 2026-07-28 (was 2025-08-18)
+  and the supported dates on 2028-11-30 (was 2027-11-30). The layout of both files is unchanged.
+  Densities are identical for dates up to 2024-09-30. They change from October 2024 on, where the
+  new files revise the indices (Rz12 from 2024-11, IG12 from 2025-02, Ap from 2025-01-01): by less
+  than 0.1% until the end of 2024, by -24% to +18% in the electron density during 2025, and by up
+  to -33% from mid 2026 on, where the new files predict lower solar activity (IG12 for 2027-11 is
+  32.6, was 63.6). These numbers are from 8 positions on 19 dates.
 
 ## [0.2.0] — 2026-12-29
 

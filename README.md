@@ -181,10 +181,16 @@ cannot be broadcast raise `ValueError`.
 converted to UTC. A `datetime.date` is midnight UTC of that day. Times are truncated to milliseconds.
 Any other type, such as an integer, raises `TypeError`.
 
-**Date range:** `time` must be from 1958-01-01 to 2027-11-30, the range of the IRI-2020 solar index file
+**Date range:** `time` must be from 1958-01-01 to 2028-11-30, the range of the IRI-2020 solar index file
 shipped with the package; if any time is outside it the call raises `ValueError`, as it does for a Kp
-outside 0–9 or a `NaT`. Measured Ap/F10.7 indices end on 2025-08-18; later dates give one warning per
+outside 0–9 or a `NaT`. Measured Ap/F10.7 indices end on 2026-07-28; later dates give one warning per
 call because IRI-2020 uses predicted values for them.
+
+The index files are `apf107.dat` and `ig_rz.dat` in `GCPM/_native/iri-2020/`, in the version of
+2026-07-31 from <https://irimodel.org/indices/>. The IRI project replaces them about twice a year. To
+update, replace the two files; the package reads both dates from them, and no rebuild is needed.
+An update changes densities from a few months before the end of the old measured indices onwards,
+because provisional and predicted indices are replaced by measured ones.
 
 **Threads:** calls from several threads are safe but run one at a time, because the Fortran library
 keeps its state in static memory. Use separate processes to run in parallel.
