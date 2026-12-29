@@ -9,6 +9,14 @@
   densities are returned in the broadcast shape, which can have any number of dimensions.
 - `time` also accepts `datetime.date` (midnight UTC), timezone-aware datetimes, and strings with `Z` or
   a UTC offset. Times with a time zone are converted to UTC.
+- `tests/test_fortran_reference.py` compares electron densities with the output of the four test
+  programs of the original GCPM v2.4 Fortran (radial line, field line, equatorial plane, meridional
+  planes; 936 points sampled into `tests/data/gcpm_v24_fortran_output.csv`). The reference was made
+  with IRI-2007, so agreement is within tolerances and not exact: the equatorial plane beyond 6 R_E
+  within 1% at 99% of the points, the radial line within 9% at 49 of 50 points, the meridional
+  planes within 25% at 89% of the points and within a factor of 3 everywhere. Inside 6 R_E the
+  equatorial reference is higher by a factor of up to 1.65, which is the seasonal and solar cycle
+  term that the original code calculated only for the first point of a run (fixed in 0.2.0).
 
 ### Fixed
 - Densities along field lines above the ionosphere were far too high: by a median factor of about
@@ -77,6 +85,11 @@
   and converted back, which could move a time by up to about 3 ms.
 - The tutorial figures and the outputs in `examples/tutorial.ipynb` are regenerated with the
   NeQuick topside.
+- `tests/test_fortran_equiv.py` is now `tests/benchmark_fortran_programs.py`. It had no test
+  functions and compared nothing with Fortran output; it times the grids of the Fortran test
+  programs. It now runs the date of those programs (2002 day 185; it ran 2015-07-04 and reported
+  2002 day 185), takes the date in its report from the date it runs, and has a `--quick` option.
+  The date in the recorded report `tests/runtime_test2.md` is corrected to 2015 day 185.
 - The IRI index files `apf107.dat` and `ig_rz.dat` are replaced by the versions of 2026-07-31 from
   <https://irimodel.org/indices/>. Measured Ap/F10.7 indices now end on 2026-07-28 (was 2025-08-18)
   and the supported dates on 2028-11-30 (was 2027-11-30). The layout of both files is unchanged.

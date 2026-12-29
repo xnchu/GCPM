@@ -1,6 +1,10 @@
 """
-test_fortran_equiv.py — Reproduce all four Fortran test programs using the
-Python GCPM interface and record wall-clock timings.
+benchmark_fortran_programs.py — Time the grids of the four GCPM v2.4 Fortran
+test programs with the Python interface.
+
+This script measures run time. It does not check the densities: it compares
+nothing with Fortran output and is not collected by pytest. The comparison
+with the output of the Fortran programs is in tests/test_fortran_reference.py.
 
 Fortran originals:
   1. test_gcpm_V24_radialline.for        — 1-D radial line
@@ -8,26 +12,47 @@ Fortran originals:
   3. test2D_gcpm_V24_equatorial_slice.for — 2-D equatorial slice
   4. test2D_gcpm_V24_meridianal_slice.for — 2-D meridional slices (24 MLT planes)
 
-All outputs are saved under tests/test_outputs/.
+The densities and a report, runtime_test2.md, are written to
+tests/test_outputs/. The full run evaluates about a million points and takes
+hours. With --quick it takes every 10th grid point of the two slices and two
+of the 24 MLT planes (about a minute), and writes to tests/test_outputs/quick/.
 
 Usage:
-    python tests/test_fortran_equiv.py
+    python tests/benchmark_fortran_programs.py [--quick]
 """
+import argparse
 import sys, os, time
 import numpy as np
 
+# The date and time of the Fortran test programs: day 185 of 2002, 12:00 UT
+TIME = '2002-07-04T12:00'
+
+
+def _date_text(time):
+    """Describe a time as the Fortran programs give it: year, day of year, UT."""
+    t = np.datetime64(time, 'm')
+    year = t.astype('datetime64[Y]')
+    doy = int((t.astype('datetime64[D]') - year.astype('datetime64[D]')).astype(int)) + 1
+    minutes = int((t - t.astype('datetime64[D]')).astype(int))
+    return f"{year} day {doy}, {minutes // 60:02d}:{minutes % 60:02d} UTC"
+
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--quick", action="store_true",
+                        help="every 10th grid point of the slices and 2 MLT planes")
+    args = parser.parse_args()
+    step = 10 if args.quick else 1          # grid step of the two slices, in grid points
+    mlt_planes = (0, 6) if args.quick else range(24)
+
     # Ensure the package is importable from the repo root
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
     from GCPM import gcpm_v24
 
-    # Common date: July 4, 2015 (must be >= 2010 for IRI-2020)
-    TIME = '2015-07-04T12:00'
-
     TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
-    OUTPUT_DIR = os.path.join(TESTS_DIR, "test_outputs")
+    OUTPUT_DIR = os.path.join(TESTS_DIR, "test_outputs", *(["quick"] if args.quick else []))
     os.makedirs(OUTPUT_DIR, exist_ok=True)
+    date_text = _date_text(TIME)
     results = {}  # name -> {params, wall, grid_points, output_file}
 
     # ---------------------------------------------------------------------------
@@ -96,9 +121,9 @@ def main():
     # ---------------------------------------------------------------------------
     print("=== Test 3: equatorial slice ===")
     kp = 0.7
-    nx, ny = 201, 201
-    ix = np.arange(nx)
-    iy = np.arange(ny)
+    ix = np.arange(0, 201, step)
+    iy = np.arange(0, 201, step)
+    nx, ny = len(ix), len(iy)
     jj, ii = np.meshgrid(iy, ix)  # ii varies along axis-0
     x = (ii - 100).astype("float32") / 10.0
     y = (jj - 100).astype("float32") / 10.0
@@ -123,7 +148,7 @@ def main():
     print(f"  {nx}x{ny} = {nx*ny} points, {wall3:.3f} s, saved {outfile3}")
 
     results["equatorial"] = dict(
-        params=f"Kp={kp}, 201x201 equatorial grid, alatr=0",
+        params=f"Kp={kp}, {nx}x{ny} equatorial grid, alatr=0",
         wall=wall3,
         grid_points=nx * ny,
         output_file="test_equatorial.bin",
@@ -131,13 +156,13 @@ def main():
     )
 
     # ---------------------------------------------------------------------------
-    # 4. Meridional slices  (Kp=1.0, 24 MLT planes, 201x201 each)
+    # 4. Meridional slices  (Kp=1.0, 24 MLT planes, 201x201 each; fewer with --quick)
     # ---------------------------------------------------------------------------
     print("=== Test 4: meridional slices ===")
     kp = 1.0
-    nx, nz = 201, 201
-    ix = np.arange(nx)
-    iz = np.arange(nz)
+    ix = np.arange(0, 201, step)
+    iz = np.arange(0, 201, step)
+    nx, nz = len(ix), len(iz)
     jj, ii = np.meshgrid(iz, ix)
     x_m = (ii - 100).astype("float32") / 10.0
     z_m = (jj - 100).astype("float32") / 10.0
@@ -147,7 +172,7 @@ def main():
     wall4_total = 0.0
     meridional_files = []
 
-    for zmlt in range(24):
+    for zmlt in mlt_planes:
         mlt_n = float(zmlt)
         mlt_p = mlt_n + 12.0
         if mlt_p >= 24.0:
@@ -178,14 +203,14 @@ def main():
         meridional_files.append(fname)
         print(f"  MLT {int(mlt_n):02d}-{int(mlt_p):02d}h: {len(r_sub)} valid pts, {wall_i:.3f} s")
 
-    total_grid_pts = 24 * nx * nz
+    total_grid_pts = len(mlt_planes) * nx * nz
     print(f"  Total: {total_grid_pts} points, {wall4_total:.3f} s")
 
     results["meridional"] = dict(
-        params=f"Kp={kp}, 24 MLT planes x 201x201 grid",
+        params=f"Kp={kp}, {len(mlt_planes)} MLT planes x {nx}x{nz} grid",
         wall=wall4_total,
         grid_points=total_grid_pts,
-        output_file="24 x gcpm_v24_meridian_*.bin",
+        output_file=f"{len(mlt_planes)} x gcpm_v24_meridian_*.bin",
         output_size=sum(
             os.path.getsize(os.path.join(OUTPUT_DIR, f)) for f in meridional_files
         ),
@@ -204,13 +229,19 @@ def main():
             f"{platform.system()} ({platform.machine()}), "
             f"Python {platform.python_version()}, NumPy {np.__version__}.\n\n"
         )
+        f.write("Run times of the Python interface on the grids of the Fortran test programs. "
+                "The densities are not compared with Fortran output here; "
+                "see `tests/test_fortran_reference.py`.\n\n")
+        if args.quick:
+            f.write("Quick run: every 10th grid point of the slices and "
+                    f"{len(mlt_planes)} of the 24 MLT planes.\n\n")
 
         # --- Test 1 ---
         r1 = results["radialline"]
         f.write("## test_radialline (1-D radial)\n\n")
         f.write("Computes electron density along a radial line at fixed latitude and MLT.\n\n")
         f.write("| Parameter | Value |\n|-----------|-------|\n")
-        f.write("| Date/Time | 2002 day 185, 12:00 UTC |\n")
+        f.write(f"| Date/Time | {date_text} |\n")
         f.write("| Kp | 4.0 |\n| Latitude | 45.0 deg |\n| MLT | 16.0 h |\n")
         f.write(f"| Range | r = {1.0+70.0/6371.0:.3f} to 10.0 Re (step 0.02) |\n")
         f.write(f"| Grid points | {r1['grid_points']} |\n")
@@ -223,7 +254,7 @@ def main():
         f.write("## test_fieldaligned (1-D field-aligned)\n\n")
         f.write("Computes electron density along a dipole field line.\n\n")
         f.write("| Parameter | Value |\n|-----------|-------|\n")
-        f.write("| Date/Time | 2002 day 185, 12:00 UTC |\n")
+        f.write(f"| Date/Time | {date_text} |\n")
         f.write("| Kp | 0.7 |\n| MLT | 23.74 h |\n| L-shell | 1.107 |\n")
         f.write("| Latitude step | 0.001 rad |\n")
         f.write(f"| Grid points | {r2['grid_points']} |\n")
@@ -234,11 +265,11 @@ def main():
         # --- Test 3 ---
         r3 = results["equatorial"]
         f.write("## test_equatorial_slice (2-D equatorial)\n\n")
-        f.write("Computes electron density on a 201x201 equatorial grid.\n\n")
+        f.write(f"Computes electron density on a {nx}x{ny} equatorial grid.\n\n")
         f.write("| Parameter | Value |\n|-----------|-------|\n")
-        f.write("| Date/Time | 2002 day 185, 12:00 UTC |\n")
+        f.write(f"| Date/Time | {date_text} |\n")
         f.write("| Kp | 0.7 |\n| Latitude | 0.0 deg (equatorial) |\n")
-        f.write("| Grid | 201x201 (x,y from -10 to 10 Re, step 0.1) |\n")
+        f.write(f"| Grid | {nx}x{ny} (x,y from -10 to 10 Re, step {0.1 * step:g}) |\n")
         f.write(f"| Grid points | {r3['grid_points']} |\n")
         f.write(f"| Output | `{r3['output_file']}` ({r3['output_size']//1024} KB) |\n\n")
         f.write("| Metric | Time |\n|--------|------|\n")
@@ -247,12 +278,14 @@ def main():
         # --- Test 4 ---
         r4 = results["meridional"]
         f.write("## test_meridional_slices (2-D meridional x 24 MLT)\n\n")
-        f.write("Computes electron density on 24 meridional planes (201x201 each).\n\n")
+        f.write(f"Computes electron density on {len(mlt_planes)} meridional planes "
+                f"({nx}x{nz} each).\n\n")
         f.write("| Parameter | Value |\n|-----------|-------|\n")
-        f.write("| Date/Time | 2002 day 185, 12:00 UTC |\n")
+        f.write(f"| Date/Time | {date_text} |\n")
         f.write("| Kp | 1.0 |\n")
-        f.write("| Grid | 201x201 per plane (x,z from -10 to 10 Re, step 0.1) |\n")
-        f.write("| MLT planes | 24 (0 h - 23 h) |\n")
+        f.write(f"| Grid | {nx}x{nz} per plane (x,z from -10 to 10 Re, step {0.1 * step:g}) |\n")
+        f.write(f"| MLT planes | {len(mlt_planes)} "
+                f"({', '.join(str(m) for m in mlt_planes) if args.quick else '0 h - 23 h'}) |\n")
         f.write(f"| Grid points | {r4['grid_points']} |\n")
         f.write(f"| Output | {r4['output_file']} ({r4['output_size']//1024} KB total) |\n\n")
         f.write("| Metric | Time |\n|--------|------|\n")
@@ -260,7 +293,7 @@ def main():
 
         # --- Summary ---
         f.write("## Summary\n\n")
-        f.write("| Test | Grid points | Wall clock | Per-call avg |\n")
+        f.write("| Test | Grid points | Wall clock | Per point |\n")
         f.write("|------|-------------|------------|--------------|\n")
         for name, key in [
             ("radialline", "radialline"),
