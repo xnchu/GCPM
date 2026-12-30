@@ -3,7 +3,7 @@
 FC = gfortran
 
 all:
-	$(FC) -w -c -fPIC -fno-automatic -fd-lines-as-comments \
+	$(FC) -O2 -w -c -fPIC -fno-automatic -fd-lines-as-comments \
 		--std=legacy *.for
 
 clean:

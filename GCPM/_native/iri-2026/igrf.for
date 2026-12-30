@@ -823,6 +823,21 @@ C ===============================================================
         DIMENSION       GH(196)
         LOGICAL		mess 
         COMMON/iounit/konsol,mess        
+c GCPM: the contents of up to 20 files (there are 18) are kept, so that
+c each is read only once
+        CHARACTER*13    FKEPT(20)
+        DIMENSION       GHKEPT(196,20),NMKEPT(20),ERKEPT(20)
+        SAVE            NKEPT,FKEPT,GHKEPT,NMKEPT,ERKEPT
+        DATA            NKEPT/0/
+        do 2 k=1,NKEPT
+          if(FKEPT(k).eq.FSPEC) then
+            GH(1:196)=GHKEPT(1:196,k)
+            NMAX=NMKEPT(k)
+            ERAD=ERKEPT(k)
+            IER=0
+            return
+            endif
+2         continue
         do 1 j=1,196  
 1          GH(j)=0.0
 
@@ -845,7 +860,14 @@ c 667    FORMAT('/var/www/omniweb/cgi/vitmo/IRI/',A13)
                
 999     error stop 'Error while reading ' // FOUT
 
-888     CLOSE (IU)                                                                                                                                   
+888     if(NKEPT.lt.20) then
+          NKEPT=NKEPT+1
+          FKEPT(NKEPT)=FSPEC
+          GHKEPT(1:196,NKEPT)=GH(1:196)
+          NMKEPT(NKEPT)=NMAX
+          ERKEPT(NKEPT)=ERAD
+          endif
+        CLOSE (IU)                                                                                                                                   
         RETURN                                                       
         END                                                          
 C

@@ -66,7 +66,7 @@ a radial line from 1.5 to 8 R_E in the equatorial noon sector:
 ```python
 import numpy as np
 
-r = np.arange(1.5, 8.5, 0.5)
+r = np.linspace(1.5, 8.0, 326)
 ne, nH, nHe, nO = gcpm_v24(r, np.zeros_like(r), np.zeros_like(r),
                              time='2015-03-17T12:00', kp=2.0)
 ```
@@ -106,7 +106,7 @@ ne, nH, nHe, nO = gcpm_v24.native(
 Higher Kp shrinks the plasmapause and reduces densities at large L-shells:
 
 ```python
-r = np.arange(2.0, 8.0, 0.2)
+r = np.linspace(2.0, 8.0, 301)
 for kp_val in [1.0, 3.0, 5.0, 7.0]:
     ne, _, _, _ = gcpm_v24(r, np.zeros_like(r), np.zeros_like(r),
                             time='2015-03-17T12:00', kp=kp_val)
@@ -123,17 +123,20 @@ create 2×2 panel plots of all four species:
 from GCPM import plot_equator_slice, plot_meridian_slice
 
 # Equatorial slice
-fig = plot_equator_slice(time='2015-03-17T12:00', kp=2.0, Rmax=8.0, dR=0.5)
+fig = plot_equator_slice(time='2015-03-17T12:00', kp=2.0, Rmax=8.0, dR=0.05)
 fig.savefig("equatorial.png", dpi=150)
 
 # Meridional slice at MLT=12 (noon-midnight)
-fig = plot_meridian_slice(mlt=12.0, time='2015-03-17T12:00', kp=2.0)
+fig = plot_meridian_slice(mlt=12.0, time='2015-03-17T12:00', kp=2.0, Rmax=6.0, dR=0.05)
 fig.savefig("meridional.png", dpi=150)
 ```
 
 | Equatorial slice | Meridional slice |
 |:---:|:---:|
 | ![Equatorial](examples/figures/tutorial_equatorial_slice.png) | ![Meridional](examples/figures/tutorial_meridional_slice.png) |
+
+Both slices have cells of 0.05 R_E, 101,136 and 56,336 of them outside the Earth. On one core of a Xeon
+Gold 6140 the densities take about 6 s and 1.5 s (0.06 and 0.03 ms per point). The time goes as 1/`dR`².
 
 ### More examples
 
@@ -145,7 +148,7 @@ Compute density along a dipole field line at L=3, where `r = L cos²(λ)`:
 import numpy as np
 
 L_shell = 3.0
-lat_deg = np.linspace(-60, 60, 61)
+lat_deg = np.linspace(-60, 60, 481)
 lat_rad = np.deg2rad(lat_deg)
 r = L_shell * np.cos(lat_rad) ** 2  # dipole field line
 
@@ -218,11 +221,11 @@ keeps its state in static memory. Use separate processes to run in parallel.
 Same as above but in native dipole coordinates: `r` (R_E), `amlt` (MLT in hours), `alatr` (latitude, radians).
 MLT is periodic and is wrapped into [0, 24), so `amlt=-6` is the same as `amlt=18`.
 
-### `plot_equator_slice(time, kp=1.0, Rmax=10.0, dR=0.5, ...)`
+### `plot_equator_slice(time, kp=1.0, Rmax=10.0, dR=0.1, ...)`
 
 Generate a 2×2 panel plot of all four species in the equatorial plane.
 
-### `plot_meridian_slice(mlt, time, kp=1.0, Rmax=8.0, dR=0.5, ...)`
+### `plot_meridian_slice(mlt, time, kp=1.0, Rmax=8.0, dR=0.1, ...)`
 
 Generate a 2×2 panel plot of all four species in a meridional plane at fixed MLT.
 
@@ -233,9 +236,9 @@ GCPM calls IRI-2026 with the settings the IRI Working Group recommends, with the
 
 - Topside: NeQuick (`jf(29)` and `jf(30)` false), as in the GCPM v2.4 distribution, in place of the IRI
   default IRI-cor2.
-- Switched off because GCPM does not use them: messages (`jf(34)`), ion drift (`jf(21)`), spread-F
-  probability (`jf(28)`), plasma bubble probability (`jf(38)`) and sporadic-E probability (`jf(45)`,
-  `jf(46)`). They do not affect the electron density.
+- Switched off because GCPM does not use them: electron and ion temperatures (`jf(2)`), ion composition
+  (`jf(3)`), messages (`jf(34)`), ion drift (`jf(21)`), spread-F probability (`jf(28)`), plasma bubble
+  probability (`jf(38)`) and sporadic-E probability (`jf(45)`, `jf(46)`). They do not affect the electron density.
 
 The IRI Working Group asks that settings other than the defaults be stated in publications.
 

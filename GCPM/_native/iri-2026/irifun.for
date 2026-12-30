@@ -203,10 +203,10 @@ C Te:       elteo, kdote, klo107, kqo107, tede, teba
 C Ti:       iontif, kerrti, kofdti, kol107, koq107 
 C Ni:       rpid, rdhhe, rdno, koefp1, koefp2, koefp3, sufe, iondani, 
 C           ionco1, ionco2, aprok, calion, ionlow, ionhigh, invdpc
-C PEAKS:    fout, xmout, hmf2ed, xm3000hm, shamdhmf2, schnevpdh, 
-C           model_hmf2,sdmf2, hmf2_med_sd, read_data_SD, fun_hmF2_SD,  
+C PEAKS:    fout, xmout, f2coef, f2maps, hmf2ed, xm3000hm, shamdhmf2, schnevpdh, 
+C           model_hmf2,sdmf2, read_data_SD, sum_SD,  
 C           fun_Gk, Legendre,fun_hmF2UT, koeff_UT, fun_Akp_UT, fun_Fk_UT, 
-C           fun_Gk_UT, fof1ed, f1_c1, f1_prob, foeedi, xmded, gamma1
+C           fun_Gk_UT, fof1ed, f1_c1, f1_prob, foeedi, xmded, gamma1, gamcof, gamsum
 C PROFILE:  toph05, chebish, shamdb0d, shab1d, schnevpd, tbfit, legfun,
 C           b0_98, rogul, tal, valgul, dregion
 C TIME:     soco, hpol, moda, ut_lt, sun, seas
@@ -5616,6 +5616,94 @@ c--------------------------------------------------------------
       END
 C
 C
+      subroutine F2COEF(IU,MONTH,URSI,F2,FM3)
+c--------------------------------------------------------------
+C GCPM: COEFFICIENTS OF THE NUMERICAL MAPS OF FOF2 AND M(3000)F2 FOR A
+C MONTH. READS 'ccirNN.asc' (FOF2 AND M3000) AND, IF URSI IS TRUE, FOF2 
+C FROM 'ursiNN.asc' (NN=MONTH+10). THE FILES ARE READ WHEN A MONTH IS 
+C NEEDED FOR THE FIRST TIME AND KEPT IN MEMORY.
+C IU = UNIT NUMBER
+c--------------------------------------------------------------
+      LOGICAL URSI,HAVEC(12),HAVEU(12)
+      DIMENSION F2(13,76,2),FM3(9,49,2)
+      DIMENSION F2C(13,76,2,12),F2U(13,76,2,12),FM3C(9,49,2,12)
+      CHARACTER FILNAM*12
+      CHARACTER(512) :: libpath
+      INTEGER :: nlp
+      SAVE F2C,F2U,FM3C,HAVEC,HAVEU
+      DATA HAVEC/12*.FALSE./,HAVEU/12*.FALSE./
+
+      IF(.NOT.HAVEC(MONTH)) THEN
+        CALL getlibpath(libpath,nlp)
+        WRITE(FILNAM,104) MONTH+10
+104     FORMAT('ccir',I2,'.asc')
+        OPEN(IU,FILE=TRIM(libpath)//'iri-2026/'//TRIM(FILNAM),
+     &       STATUS='OLD',ERR=8448,FORM='FORMATTED')
+        READ(IU,4689) ((F2C(1:13,I,J,MONTH),I=1,76),J=1,2),
+     &       ((FM3C(1:9,I,J,MONTH),I=1,49),J=1,2)
+4689    FORMAT(1X,4E15.8)
+        CLOSE(IU)
+        HAVEC(MONTH)=.TRUE.
+      ENDIF
+      IF(URSI.AND..NOT.HAVEU(MONTH)) THEN
+        CALL getlibpath(libpath,nlp)
+        WRITE(FILNAM,1144) MONTH+10
+1144    FORMAT('ursi',I2,'.asc')
+        OPEN(IU,FILE=TRIM(libpath)//'iri-2026/'//TRIM(FILNAM),
+     &       STATUS='OLD',ERR=8448,FORM='FORMATTED')
+        READ(IU,4689) ((F2U(1:13,I,J,MONTH),I=1,76),J=1,2)
+        CLOSE(IU)
+        HAVEU(MONTH)=.TRUE.
+      ENDIF
+
+      IF(URSI) THEN
+        F2=F2U(:,:,:,MONTH)
+      ELSE
+        F2=F2C(:,:,:,MONTH)
+      ENDIF
+      FM3=FM3C(:,:,:,MONTH)
+      RETURN
+
+8448  error stop 'The file ' // FILNAM // ' is not in your directory.'
+      END
+C
+C
+      subroutine F2MAPS(XMODIP,XLATI,XLONGI,UT,NEW,FF0,FF0N,XM0,XM0N,
+     &   F2,F2N,XM3,XM3N)
+c--------------------------------------------------------------
+C GCPM: THE SAME AS
+C     F2   = FOUT(XMODIP,XLATI,XLONGI,UT,FF0)
+C     F2N  = FOUT(XMODIP,XLATI,XLONGI,UT,FF0N)
+C     XM3  = XMOUT(XMODIP,XLATI,XLONGI,UT,XM0)
+C     XM3N = XMOUT(XMODIP,XLATI,XLONGI,UT,XM0N)
+C BUT THE PART OF THE CALCULATION THAT DEPENDS ONLY ON THE TIME IS 
+C REPEATED ONLY IF UT IS NOT THAT OF THE LAST CALL, OR IF NEW IS TRUE.
+C NEW HAS TO BE TRUE IF AN ARRAY WAS CHANGED; IT IS SET TO FALSE.
+c--------------------------------------------------------------
+      LOGICAL NEW
+      DIMENSION FF0(988),FF0N(988),XM0(441),XM0N(441)
+      REAL*8 CF(100),CFN(100),CM(100),CMN(100)
+      INTEGER QF(9),QM(7)
+      SAVE UTOLD,CF,CFN,CM,CMN
+      DATA UTOLD/-1./
+      DATA QF/11,11,8,4,1,0,0,0,0/
+      DATA QM/6,7,5,2,1,0,0/
+      IF(NEW.OR.UT.NE.UTOLD) THEN
+        CALL GAMCOF(UT,6,76,13,988,FF0,CF)
+        CALL GAMCOF(UT,6,76,13,988,FF0N,CFN)
+        CALL GAMCOF(UT,4,49,9,441,XM0,CM)
+        CALL GAMCOF(UT,4,49,9,441,XM0N,CMN)
+        UTOLD=UT
+        NEW=.FALSE.
+      ENDIF
+      CALL GAMSUM(XMODIP,XLATI,XLONGI,QF,9,CF,F2)
+      CALL GAMSUM(XMODIP,XLATI,XLONGI,QF,9,CFN,F2N)
+      CALL GAMSUM(XMODIP,XLATI,XLONGI,QM,7,CM,XM3)
+      CALL GAMSUM(XMODIP,XLATI,XLONGI,QM,7,CMN,XM3N)
+      RETURN
+      END
+C
+C
       real function XMOUT(XMODIP,XLATI,XLONGI,UT,XM0)
 c--------------------------------------------------------------
 C CALCULATES PROPAGATION FACTOR M3000 USING THE SUBROUTINE GAMMA1.
@@ -6120,6 +6208,17 @@ c                        (81 days, centered on the current day)
 c
 c Output:
 c    hmF2       (real) - F2-layer peak height in km
+c
+c GCPM: the code of this model, from here to fun_Gk_UT, was rearranged for
+c speed. The spherical functions Gk of the location are the same for both
+c months, all UT hours and both levels of solar activity, and are
+c calculated once here and not 96 times; the coefficients are used where
+c read_data_SD stores them and not copied; what does not depend on the
+c input (norms of the Legendre functions, orthogonal Fourier basis at the
+c 24 hours) is calculated on the first call. All sums are added up in the
+c original order and rounded to real*4 where they were, so that hmF2 is
+c the same to the last bit. hmF2_med_SD and fun_hmF2_SD are now part of
+c SDMF2 and sum_SD.
 c--------------------------------------------------------------------------
 	implicit none
 c     .. scalar arguments ..
@@ -6128,8 +6227,17 @@ c     .. scalar arguments ..
 c     .. local scalars ..
       integer monthr, montha
 	real hmF2_0, hmF2_m, hmF2_p, hmF2med
+      double precision teta
+c     .. local arrays ..
+      double precision Gk(0:148)
+c	.. local in common ..
+	double precision umr
+	common/constt/umr
 c     ..
-	call SDMF2(UT,month,F107_81,xmodip,long,hmF2_0)
+	umr=atan(1.0)*4./180
+      teta = 90.0-xmodip
+      call fun_Gk(teta,long,Gk)
+	call SDMF2(UT,month,F107_81,Gk,hmF2_0)
 
       if (day.le.15) then
          if (day.eq.15) then
@@ -6137,12 +6245,12 @@ c     ..
          else
              monthr = month-1
              if (monthr.eq.0) monthr = 12
-	       call SDMF2(UT,monthr,F107_81,xmodip,long,hmF2_m)
+	       call SDMF2(UT,monthr,F107_81,Gk,hmF2_m)
              hmF2med = (hmF2_0-(day-15)*(hmF2_m-hmF2_0)/30.)
          end if
       else
          montha = mod(month,12) + 1
-	   call SDMF2(UT,montha,F107_81,xmodip,long,hmF2_p)
+	   call SDMF2(UT,montha,F107_81,Gk,hmF2_p)
          hmF2med  = (hmF2_0+(day-15)*(hmF2_p-hmF2_0)/30.)
       end if
       hmF2 = hmF2med
@@ -6150,12 +6258,12 @@ c     ..
       end
 C
 C
-      subroutine SDMF2(UT,monthut,F107A,xmodip,long,hmF2)
+      subroutine SDMF2(UT,monthut,F107A,Gk,hmF2)
 c--------------------------------------------------------------------------
 c    Global median model of the F2-layer peak height
 c
 c  Requires the following subroutines and functions:
-c     SDMF2, hmF2_med_SD, read_data_SD, fun_hmF2_SD,
+c     SDMF2, read_data_SD, sum_SD,
 c     fun_Gk, Legendre, fun_hmF2UT, Koeff_UT, fun_Akp_UT,
 c     fun_Fk_UT, fun_Gk_UT  
 c
@@ -6174,10 +6282,9 @@ c
 c  Input:
 c    UT      - universal time (real)
 c    monthut - month (integer)
-c    xmodip  - modified dip latitude in degrees (real)
-c    long    - geodatic longitude    in degrees (real)
 c    F107A   - F10.7 index averaged over the 3 Sun rotations 
 c              in units of 10^-22 W/(m^2 Hz) (real)
+c    Gk      - spherical functions of the location (fun_Gk)
 c
 c  Output:
 c    hmF2  - F2-layer peak height in km (real)
@@ -6187,59 +6294,21 @@ c     .. scalar arguments ..
       integer monthut
       real F107A
       real UT, hmF2
-      real xmodip, long
+c     .. array arguments ..
+      double precision Gk(0:148)
 c     .. local scalars ..
       integer i
+      real cov, cov1, cov2, alcov, alcov2, alc21
+      real a, b, hmF2_1, hmF2_2
       double precision T
 c     .. local arrays ..
-	  double precision xUT(0:23)
+      double precision hmF2_SD(0:47)
+      real ft1(12), ft2(12)
 c	.. array in common ..
 	  double precision hmF2_UT(0:23)
 	  common/hmF2UT/hmF2_UT
-c     .. function references .
-      real hmF2_med_SD, fun_hmF2UT
-c
-      hmF2_UT = 0.0
-	  do i=0,23
-         hmF2_UT(i) = hmF2_med_SD(i,monthut,F107A,xmodip,long)
-	     xUT(i) = dble(i)
-         end do
-c 
-      T = dble(UT)
-      hmF2 = fun_hmF2UT(T) 
-c
-      return
-      end
-c
-c
-      real function hmF2_med_SD(iUT,monthut,F107A,xmodip,long)
-c---------------------------------------------------------------------
-c    Input: 
-c      iUT     - universal time (real)
-c      monthut - month (integer)
-c      F107A   - F10.7 index averaged over the 3 Sun rotations 
-c                in units of 10^-22 W/(m^2 Hz) (real)
-c      xmodip  - modified dip latitude in degrees (real)
-c      long    - geodatic longitude    in degrees (real)
-c
-c    function to interpolate hmF2 between the two levels of solar 
-c    activity used the following auxiliary subroutines and functions:
-c    read_data_SD, fun_hmF2_SD
-c---------------------------------------------------------------------
-      implicit none
-c	..   scalar arguments ..
-      integer monthut, iUT
-      real F107A
-      real xmodip, long
-c	real xmodip, long, umr, pi
-c	..   local scalars ..
-      real cov, cov1, cov2
-      real a, b, hmF2_1, hmF2_2
-      double precision teta
-c	..   local arrays ..
-      double precision coeff_month(0:148,0:47)
-      double precision Kf(0:148)
-      real ft1(12), ft2(12)
+      double precision coeff_month_all(0:47,0:148,1:12)
+      common/coefSD/coeff_month_all
 c
 c    Arrays ft1 (12) and ft2 (12) are the median values of F10.7A,
 c    which were used as the margins for
@@ -6251,56 +6320,57 @@ c               Jan   Feb   Mar   Apr   May  Jun
 	data ft2/144.2,142.9,167.2,125.3,124.4,127.9,
      *         142.0,165.9,132.6,142.0,145.6,143.0/
 c               Jul   Aug   Sep   Oct   Nov  Dec
-c	.. local in common ..
-	double precision umr
-	common/constt/umr
-c	common/const/umr,pi
-c     .. function references ..
-	real fun_hmF2_SD
-c     .. subroutine references ..
-c     read_data_SD
+c     .. function references .
+      real fun_hmF2UT
 c
-	umr=atan(1.0)*4./180
-      teta = 90.0-xmodip
+      call read_data_SD(monthut)
+      call sum_SD(coeff_month_all(0,0,monthut),Gk,hmF2_SD)
 c
-      call read_data_SD(monthut,coeff_month)
-      Kf = coeff_month(0:148,iUT)
-	hmF2_1 = fun_hmF2_SD(teta,long,Kf)
-      Kf = coeff_month(0:148,iUT+24)
-	hmF2_2 = fun_hmF2_SD(teta,long,Kf)
+c    interpolation of hmF2 between the two levels of solar activity
 c
       cov = F107A
 	cov1 = ft1(monthut) 
 	cov2 = ft2(monthut)
+      alc21 = log(cov2/cov1)
+      alcov2 = log(cov2)
+      alcov = log(cov)
+	  do i=0,23
+         hmF2_1 = hmF2_SD(i)
+         hmF2_2 = hmF2_SD(i+24)
+         a = (hmF2_2 - hmF2_1)/alc21
+         b =  hmF2_2 - a*alcov2
+         hmF2_UT(i) = a*alcov + b
+         end do
 c 
- 	a = (hmF2_2 - hmF2_1)/log(cov2/cov1)
-	b =  hmF2_2 - a*log(cov2)
-	hmF2_med_SD = a*log(cov) + b
+      T = dble(UT)
+      hmF2 = fun_hmF2UT(T) 
 c
       return
       end
 c
 c
-      subroutine read_data_SD(month,coeff_month)
+      subroutine read_data_SD(month)
 c------------------------------------------------------------------
-c    subroutine to read arrays mcsat11.datÖ mcsat22.dat
+c    subroutine to read arrays mcsat11.dat ... mcsat22.dat
 c    with coefficients of hmF2 spatial decomposition
 c    for 12 month, 24 UT hour and two solar activity levels
+c
+c    GCPM: the first index of coeff_month_all is the UT hour (0-23 low,
+c    24-47 high solar activity), the second is the spatial function
 c------------------------------------------------------------------
 	implicit none
 c     .. scalar arguments ..
 	integer month
-c     .. array arguments ..
-	double precision coeff_month(0:148,0:47)
+c     .. array in common ..
+      double precision coeff_month_all(0:47,0:148,1:12)
+      common/coefSD/coeff_month_all
 c     .. local scalars ..
 	integer coeff_month_read(1:12)
 	character(256) filedata
 	character(512) libpath_sd
 	integer nlp_sd
 	integer i, j
-c     .. local arrays ..
-	double precision coeff_month_all(0:148,0:47,1:12)
-	save coeff_month_all
+	save coeff_month_read
 	data coeff_month_read /12*0/
 c
       if (coeff_month_read(month) .eq. 0) then
@@ -6309,21 +6379,11 @@ c
         filedata=TRIM(libpath_sd)//'iri-2026/'//TRIM(filedata)
         open(15, File=filedata, status='old')
 	  do j=0,47
-	    read(15,20) (coeff_month_all(i,j,month),i=0,148)
+	    read(15,20) (coeff_month_all(j,i,month),i=0,148)
         end do
 	  close(15)
 	  coeff_month_read(month) = 1
 	end if
-c
-      coeff_month = coeff_month_all(0:148,0:47,month)	
-c
-c    Previous operator can be replaced by
-c
-c      do i=0,148
-c	   do j=0,47 
-c	      coeff_month(i,j) = coeff_month_all(i,j,month)
-c       end do
-c	  end do	   
 c
 	  return
 	
@@ -6334,44 +6394,51 @@ c10     FORMAT('/var/www/omniweb/cgi/vitmo/IRI/mcsat',I2,'.dat')
       end
 c
 c      
-      real function fun_hmF2_SD(teta,long,Kf)
+      subroutine sum_SD(Kf,Gk,hmF2)
 c---------------------------------------------------------------------
 c    Input: 
-c      teta - (90-modip) in degrees
-c      long - geodatic longitude in degrees
-c      Kf   - coefficients of hmF2 spatial decomposition 
+c      Kf   - coefficients of hmF2 spatial decomposition for one month
+c      Gk   - spherical functions of the location (fun_Gk)
+c    Output:
+c      hmF2 - spherical harmonics decomposition of the spatial 
+c             dependencies of hmF2 for the 24 UT hours at low (0-23) 
+c             and high (24-47) solar activity
 c
-c    function to calculate spherical harmonics decomposition
-c    for the spatial dependencies of hmF2
-c    used the following auxiliary subroutines and functions:
-c    fun_Gk, Legendre
+c    GCPM: the terms of each sum are added in the order k=0,1,...,148.
+c    Four of them are taken together only to save memory accesses.
 c---------------------------------------------------------------------
       implicit none
-c	.. scalar arguments ..
-      double precision teta
-      real long
 c     .. array arguments ..
-      double precision Kf(0:148)
+      double precision Kf(0:47,0:148), Gk(0:148), hmF2(0:47)
 c	.. local scalars ..
-      integer k
-      double precision hmF2
-c	 .. local arrays ..
-      double precision Gk(0:148)
-c     .. subroutine references ..
-c     fun_Gk
+      integer j, k
+      double precision g1, g2, g3, g4
 c
-	call fun_Gk(teta,long,Gk)
-	hmF2 = 0.d0
-	do k=0,148
-	   hmF2 = hmF2 + Kf(k)*Gk(k) 
+      do j=0,47
+         hmF2(j) = 0.d0 + Kf(j,0)*Gk(0)
+      end do
+	do k=1,145,4
+         g1 = Gk(k)
+         g2 = Gk(k+1)
+         g3 = Gk(k+2)
+         g4 = Gk(k+3)
+         do j=0,47
+	      hmF2(j) = (((hmF2(j) + Kf(j,k)*g1) + Kf(j,k+1)*g2)
+     *                + Kf(j,k+2)*g3) + Kf(j,k+3)*g4
+         end do
 	end do
-      fun_hmF2_SD = hmF2
 c
       return
       end
 c
 c
       subroutine fun_Gk(teta,long,Gk)
+c---------------------------------------------------------------------
+c    Input: 
+c      teta - (90-modip) in degrees
+c      long - geodatic longitude in degrees
+c    Output:
+c      Gk   - spherical functions
 c---------------------------------------------------------------------
       implicit none
 c	.. scalar arguments ..
@@ -6382,6 +6449,7 @@ c     .. array arguments ..
       double precision Gk(0:148)
 c	.. local scalars ..
       integer mm, nn, m, n, k
+      double precision cosm, sinm
 c	.. local arrays ..
 	double precision Pl_mn(0:8,0:12)
 c	.. local in common ..
@@ -6390,39 +6458,37 @@ c	.. local in common ..
 c     .. subroutine references ..
 c     Legendre
 c
-      Pl_mn = 0.d0
 	mm = 8
 	nn = 12
-      call Legendre(mm,nn,Pl_mn,teta)
-      Gk = 0.d0
+      call Legendre(Pl_mn,teta)
       k = 0
-      do m=0,mm
-         if (m==0) then
-	      do n=0,nn
-              Gk(k) = Pl_mn(m,n)
-			k = k + 1
-            end do
-         else 
-	      do n=m,nn
-              Gk(k)   = Pl_mn(m,n)*cos(m*long*umr)
-		    Gk(k+1) = Pl_mn(m,n)*sin(m*long*umr)
-			k = k + 2
-           end do
-         end if
+      do n=0,nn
+         Gk(k) = Pl_mn(0,n)
+         k = k + 1
+      end do
+      do m=1,mm
+         cosm = cos(m*long*umr)
+         sinm = sin(m*long*umr)
+         do n=m,nn
+            Gk(k)   = Pl_mn(m,n)*cosm
+            Gk(k+1) = Pl_mn(m,n)*sinm
+            k = k + 2
+         end do
       end do
 c
       return
       end
 c
 c
-      subroutine Legendre(mm,nn,p,teta)
+      subroutine Legendre(p,teta)
 c---------------------------------------------------------------------
 c     Input:
-c       mm       - harmonics for longitude
-c       nn       - harmonics for the modified dip latitude (modip) 
+c       mm       - harmonics for longitude (8)
+c       nn       - harmonics for the modified dip latitude (modip) (12)
 c       teta     - (90-modip) in degrees
 c    Output:
-c       P(mm,nn) - associated Legendre function    
+c       P(mm,nn) - associated Legendre function; only the elements with
+c                  n >= m are set
 c
 c    subroutine to calculate associated Legendre function P(mm,nn)
 c    with Schmidt normalization
@@ -6430,6 +6496,7 @@ c---------------------------------------------------------------------
 	  implicit none
 c     .. scalar arguments ..
       integer mm, nn
+      parameter (mm=8, nn=12)
 c      real umr, pi
       double precision teta
 c     .. array arguments ..
@@ -6437,48 +6504,51 @@ c     .. array arguments ..
 c     .. local scalars ..
       integer j,l,m,n
       double precision z, s
+      logical first
+c     .. local arrays ..
+      double precision pnorm(1:mm,1:nn)
+      save first, pnorm
+      data first/.true./
 c	.. local in common ..
 	  double precision umr
 	  common/constt/umr
 c
-      p = 0.0
+c     factors of the Schmidt normalization
+      if (first) then
+         do n=1,nn
+            do m=1,min(mm,n)
+               s=1
+	         do l=n-m+1,n+m
+   	            s=s*l
+               end do
+               pnorm(m,n)=sqrt(2./s)
+            end do
+         end do
+         first=.false.
+      end if
+c
 	  z=cos(umr*teta)
       p(0,0)=1.
       p(0,1)=z
-      if (mm.ne.0) p(1,1)=sin(umr*teta)
+      p(1,1)=sin(umr*teta)
 c
       do j=2,mm
          p(j,j)=(2*j-1)*p(j-1,j-1)*p(1,1)
       end do
 c
-      do m=0,mm
-	   do n=1,nn
-		  if (m.gt.n) then
-		     p(m,n) = 0.0
-			 cycle
-            end if
-            if ((n+1).gt.nn) exit
-	      if (n+1.eq.m) cycle
-		  if (m.gt.(n-1)) then
-		    p(m,n+1)= (2*n+1)*z*p(m,n)/(n+1-m)
-            else
-		  p(m,n+1)=((2*n+1)*z*p(m,n)-(n+m)*p(m,n-1))/(n+1-m)
-            end if
+      do n=1,mm
+         p(n,n+1)=(2*n+1)*z*p(n,n)
+      end do
+      do n=1,nn-1
+         do m=0,min(mm,n-1)
+            p(m,n+1)=((2*n+1)*z*p(m,n)-(n+m)*p(m,n-1))/(n+1-m)
          end do
       end do
 c
       do n=1,nn
-         do m=1,mm
-		  if (m.gt.n) then
-		     p(m,n) = 0.0
-			 exit
-            end if
-            s=1
-	      do l=n-m+1,n+m
-   	         s=s*l
-            end do
-	      p(m,n)=p(m,n)*sqrt(2./s)
-        end do
+         do m=1,min(mm,n)
+	      p(m,n)=p(m,n)*pnorm(m,n)
+         end do
       end do
 c
       return
@@ -6533,57 +6603,73 @@ c	..  scalar arguments ..
 c   .. array arguments ..
 	  double precision Kf_UT(0:mk)
 c	.. local scalars ..
-      integer k, m
+      integer i, k, m
       double precision sum_D
+      logical first
 c   .. local arrays ..
-	  double precision Akp_UT(0:mk,0:mk)
-	  double precision Dk_UT(0:mk)
+c   (Fk_24 and sum_Dn have 8 rows for the vector instructions; row 7 is 0)
+	  double precision Akp_UT(0:6,0:6), Fk_24(0:7,0:23)
+	  double precision sum_Dn(0:7), sum_Dd(0:6)
+c	.. array in common ..	
+	  double precision hmF2_UT(0:23)
+	  common/hmF2UT/hmF2_UT
+      save first, Akp_UT, Fk_24, sum_Dd
+      data first/.true./
 c   .. subroutine references ..
 c   fun_Akp_UT 
 c
-      call fun_Akp_UT(mm,mk,Akp_UT,Dk_UT)
-      Kf_UT = 0.d0
+      if (first) then
+         call fun_Akp_UT(mm,mk,Akp_UT,Fk_24,sum_Dd)
+         first = .false.
+      end if
+c
+      do k=0,7
+         sum_Dn(k) = 0.d0
+      end do
+      do i=0,23
+         do k=0,7
+            sum_Dn(k) = sum_Dn(k) + hmF2_UT(i)*Fk_24(k,i)
+         end do
+      end do
+c
       do k=mk,0,-1
          sum_D = 0.d0
          do m=k+1,mk
             sum_D = sum_D + Akp_UT(m,k)*Kf_UT(m)
          end do
-         Kf_UT(k) = sum_D + Dk_UT(k)
+         Kf_UT(k) = sum_D + sum_Dn(k)/sum_Dd(k)
       end do   
 
       return
 	  end
 c
 c
-      subroutine fun_Akp_UT(mm,mk,Akp_UT,Dk_UT)
+      subroutine fun_Akp_UT(mm,mk,Akp_UT,Fk_24,sum_Dd)
+c---------------------------------------------------------------------
+c    GCPM: orthogonal basis for the Fourier fit to the 24 UT hours:
+c      Akp_UT - matrix that relates it to the Fourier functions Gk_UT 
+c      Fk_24  - the basis functions Fk_UT at the 24 hours
+c      sum_Dd - their sums of squares
+c    None of them depends on hmF2. The part of this subroutine that did,
+c    Dk_UT, is in Koeff_UT.
 c---------------------------------------------------------------------
       implicit none
 c	.. scalar arguments ..
       integer mm, mk
 c   .. array arguments ..
-      double precision Akp_UT(0:mk,0:mk), Dk_UT(0:mk)
+      double precision Akp_UT(0:mk,0:mk), Fk_24(0:mk+1,0:23)
+	  double precision sum_Dd(0:mk)
 c	.. local scalars ..
 	  integer i, k, p
 	  double precision t
-	  double precision sum_An, sum_Dn
-	  double precision sum_Ad, sum_Dd
+	  double precision sum_An, sum_Ad
 c   .. local arrays ..
-	  double precision Gk_UT(0:mk), Fk_UT(0:mk)
-c	.. array in common ..	
-	  double precision hmF2_UT(0:23)
-	  common/hmF2UT/hmF2_UT
+	  double precision Gk_UT(0:6), Fk_UT(0:6)
 c   .. subroutine references ..
 c	fun_Gk_UT, fun_Fk_UT
 c
-      Gk_UT = 0.d0
-      Gk_UT(0) = 1.0
-	  Fk_UT = 0.d0
-      Fk_UT(0) = 1.d0
 	  Akp_UT = 0.d0
-	  Dk_UT = 0.d0
 	  do p=0,mk
-         sum_Dn=0.d0
-         sum_Dd=0.d0
          do k=p+1,mk
             sum_An=0.d0
 	        sum_Ad=0.d0
@@ -6593,29 +6679,22 @@ c
 	           call fun_Fk_UT(mk,Gk_UT,Akp_UT,Fk_UT)
 		       sum_An = sum_An + Gk_UT(k)*Fk_UT(p)
 		       sum_Ad = sum_Ad + Fk_UT(p)*Fk_UT(p)
-			   if (p.eq.(k-1)) then
-			     sum_Dn = sum_Dn + hmF2_UT(i)*Fk_UT(p)
-                 sum_Dd = sum_Dd + Fk_UT(p)*Fk_UT(p)
-                 end if
             end do
             Akp_UT(k,p) = - sum_An/sum_Ad
 	     end do
-         if (p.lt.mk) then
-	        Dk_UT(p) = sum_Dn/sum_Dd
-            end if
 	  end do
 c
-      p=mk
-      sum_Dn=0.d0
-      sum_Dd=0.d0
+      sum_Dd = 0.d0
+      Fk_24 = 0.d0
       do i=0,23
          t = dble(i)
          call fun_Gk_UT(mm,mk,t,Gk_UT)
          call fun_Fk_UT(mk,Gk_UT,Akp_UT,Fk_UT)
-         sum_Dn = sum_Dn + hmF2_UT(i)*Fk_UT(p)
-         sum_Dd = sum_Dd + Fk_UT(p)*Fk_UT(p)
+         do p=0,mk
+            Fk_24(p,i) = Fk_UT(p)
+            sum_Dd(p) = sum_Dd(p) + Fk_UT(p)*Fk_UT(p)
+         end do
       end do
-      Dk_UT(p) = sum_Dn/sum_Dd
 c
       return
       end
@@ -6858,9 +6937,26 @@ C NUMBER OF COEFFICIENTS FOR THE FOURIER TIME SERIES DESCRIBING
 C VARIATIONS WITH UT.
 C M=1+NQ(1)+2*[NQ(2)+1]+2*[NQ(3)+1]+... , MM=2*IHARM+1, M3=M*MM  
 C SHEIKH,4.3.77.      
+C
+C GCPM: the two parts of GAMMA1 are now the subroutines GAMCOF (Fourier
+C series in time) and GAMSUM (sum over the functions of the location),
+C because the result of the first is the same for all locations.
 C---------------------------------------------------------------
-      REAL*8 C(12),S(12),COEF(100),SUM             
-      DIMENSION NQ(K1),XSINX(13),SFE(M3)           
+      REAL*8 COEF(100)
+      DIMENSION NQ(K1),SFE(M3)           
+      CALL GAMCOF(HOUR,IHARM,M,MM,M3,SFE,COEF)
+      CALL GAMSUM(SMODIP,SLAT,SLONG,NQ,K1,COEF,GAMMA1)
+      RETURN
+      END
+C
+C
+        SUBROUTINE GAMCOF(HOUR,IHARM,M,MM,M3,SFE,COEF)
+C---------------------------------------------------------------
+C GCPM: FIRST PART OF GAMMA1: COEF(1..M), THE COEFFICIENTS OF THE 
+C FUNCTIONS OF THE LOCATION AT UNIVERSAL TIME HOUR.
+C---------------------------------------------------------------
+      REAL*8 C(12),S(12),COEF(100)
+      DIMENSION SFE(M3)           
       COMMON/CONST/UMR,PI
       HOU=(15.0*HOUR-180.0)*UMR                    
       S(1)=SIN(HOU)   
@@ -6877,6 +6973,17 @@ C---------------------------------------------------------------
         DO 300 J=1,IHARM                             
           COEF(I)=COEF(I)+SFE(MI+2*J)*S(J)+SFE(MI+2*J+1)*C(J)                       
 300       CONTINUE        
+      RETURN
+      END
+C
+C
+        SUBROUTINE GAMSUM(SMODIP,SLAT,SLONG,NQ,K1,COEF,GAMMA1)
+C---------------------------------------------------------------
+C GCPM: SECOND PART OF GAMMA1: SUM OVER THE FUNCTIONS OF THE LOCATION.
+C---------------------------------------------------------------
+      REAL*8 COEF(100),SUM             
+      DIMENSION NQ(K1),XSINX(13)
+      COMMON/CONST/UMR,PI
 
       SUM=COEF(1)     
       SS=SIN(SMODIP*UMR)                           

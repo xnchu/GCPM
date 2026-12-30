@@ -118,6 +118,21 @@
   and the reference data of the tests.
 
 ### Changed
+- `plot_equator_slice` and `plot_meridian_slice` draw cells of 0.1 R_E by default, as the slices of the
+  GCPM v2.4 test programs, in place of 0.5 R_E. Pass `dR=0.5` for the old grid. The examples, the
+  tutorial and its notebook use slices with 0.05 R_E and finer profiles, and their figures were made
+  again. In section 9 of the tutorial the label "Sun" was at dawn; it is now at noon.
+- A density takes about 1/200 of the time or less, and is the same to the last bit. For the slices of
+  the tutorial (2015-03-17T12:00, Kp 2, cells of 0.1 R_E) one core of a Xeon Gold 6140 needs 0.06 ms per
+  point in the equatorial plane and 0.03 ms in the meridional plane; it was 12.8 and 9.3 ms. Points
+  with dates in mixed order need 0.1 ms (it was 13 ms). A slice of 100,000 points, which took 20 minutes,
+  is calculated in about 6 seconds. The library is compiled with `-O2`; IRI's hmF2 model does each part
+  of its calculation once and not up to 96 times; IRI is asked only for what GCPM uses (at and above
+  the F2 peak, the topside; never temperatures and ion composition); values for recent locations at the
+  same time are used again; and IRI's coefficient files are read only once. No calculation was
+  approximated: 10,068 reference points and 14,400 points in mixed order are bit-identical to the previous
+  version with gfortran 7.5, 12.5 and 14.3 on x86-64. The edits of the IRI sources are listed in
+  `GCPM/_native/iri-2026/README.md`.
 - The bundled ionosphere model is IRI-2026 in place of IRI-2020. Sources and data files come from
   the iri2026 package (version 2026.1.0, <https://github.com/xnchu/iri2026>) and are in
   `GCPM/_native/iri-2026/`; the README in that directory lists the local edits: IRI finds

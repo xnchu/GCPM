@@ -493,11 +493,6 @@ C*****************************************************************
      &           INVDIP_OLD,INVDIP_OLD_110,INVDIP_OLD_600,
      &           INVDPC_OLD
       DOUBLE PRECISION XLONGI,DPHOUR,DPF107D,IBPROB
-      CHARACTER  FILNAM*12
-c-web-for webversion
-c      CHARACTER FILNAM*53
-      CHARACTER(512) :: libpath
-      INTEGER :: nlp_iri
 
       DIMENSION  ARIG(3),RZAR(3),F(3),E(4),XDELS(4),DNDS(4),
      &  FF0(988),XM0(441),F2(13,76,2),FM3(9,49,2),ddens(5,11),
@@ -532,6 +527,17 @@ c      CHARACTER FILNAM*53
       COMMON /testtei/numti,xsm,atii,numap,ahh,ate
       COMMON /testne/hpla(4),xnpla(4)
 
+c GCPM: igcpm, set by iri_sm (../gcpm), selects what is calculated:
+c   0  everything that jf asks for, as in the original
+c   1  only hmF2 (and the indices), in OARR(2,33,39,41,46)
+c   2  only Ne, for one height: the topside formula at and above hmF2,
+c      the complete Ne profile below
+c   3  only Ne, for one height, from the complete Ne profile
+c gtop is true while only the parameters of the topside are calculated.
+      INTEGER  igcpm
+      LOGICAL  gtop,newmap
+      COMMON /gcpmsw/igcpm
+
       EXTERNAL  XE1,XE2,XE3_1,XE4_1,XE5,XE6,FMODIP
 
       DATA icalls/0/, dplas/100,150,10,10/,jfirsta,jfirste/0,0/
@@ -544,7 +550,6 @@ c      DATA DTE/5.,5.,5.,5.,10.,20.,20./, DTI/5.,5.,10.,20.,20.,20./
         save
                 
         mess=jf(34)
-        CALL getlibpath(libpath,nlp_iri)
         
 c set switches for NRLMSIS00  
         ISW=0
@@ -552,6 +557,9 @@ c set switches for NRLMSIS00
 6492    SWMI(KI)=1.
 
         nummax=1000
+c GCPM: only the one height is filled when igcpm.gt.0
+        if(igcpm.gt.0) nummax=1
+        gtop=(igcpm.eq.1.or.igcpm.eq.2)
         DO 7397 KI=1,20
         do 7397 kk=1,nummax
 7397    OUTF(KI,kk)=-1.
@@ -1071,7 +1079,10 @@ C
            LATI=ALATI
            LONGI=ALONG
         ENDIF
-        CALL GEODIP(IYEAR,LATI,LONGI,MLAT,MLONG,JMAG)
+c GCPM: when the height is below hmF2, the calculation starts again here
+c with gtop=.false.
+2250    continue
+        if(.not.gtop) CALL GEODIP(IYEAR,LATI,LONGI,MLAT,MLONG,JMAG)
 
         if((iyear.ne.iyearo).or.(daynr.ne.idaynro)) CALL FELDCOF(RYEAR)
 
@@ -1090,6 +1101,8 @@ c
         invdip_old=-99.0
         invdip_old_110=-99.0
         invdip_old_600=-99.0
+c GCPM: these are not needed for Ne
+        if(igcpm.gt.0) goto 2251
         call igrf_sub(lati,longi,ryear,110.0,fl,icode,dipl,babs)
            if(fl.gt.10.) fl=10.
       	   invdip_old_110=INVDPC_OLD(FL,DIMO,BABS,DIPL)
@@ -1109,7 +1122,7 @@ c
       	   invdip_old_600=INVDPC_OLD(FL,DIMO,BABS,DIPL)
 	   endif
 
-        ABSLAT=ABS(LATI)
+2251    ABSLAT=ABS(LATI)
         ABSMLT=ABS(MLAT)
         ABSMDP=ABS(MODIP)
         ABSMBR=ABS(MAGBR)
@@ -1125,7 +1138,9 @@ c
            hour=hourut+longi/15.	 		 ! hour becomes LT
            if(hour.gt.24.) hour=hour-24.
         ENDIF
-        CALL CLCMLT(IYEAR,DAYNR,HOURUT,LATI,LONGI,XMLT)
+c GCPM: XMLT is not needed for Ne
+        if(igcpm.le.0)
+     &    CALL CLCMLT(IYEAR,DAYNR,HOURUT,LATI,LONGI,XMLT)
 c
 c calculation of CGM coordinates if abs(latitude) > 25 degrees
 c
@@ -1300,6 +1315,8 @@ C REGION AND TOPSIDE).
 C
 
 2910    continue
+c GCPM: no E, F1 and D region for the topside
+        if(gtop) goto 2252
         CALL SOCO(daynr,HOUR,LATI,LONGI,80.,SUNDEC,XHI1,SAX80,SUX80)
         CALL SOCO(daynr,HOUR,LATI,LONGI,110.,SUD1,XHI2,SAX110,SUX110)
         CALL SOCO(daynr,HOUR,LATI,LONGI,200.,SUD1,XHI3,SAX200,SUX200)
@@ -1369,7 +1386,9 @@ c
 c
 c sporadic E occurrence probability ESP 
 c
-        call apf(isdate,hourut,indap)
+2252    call apf(isdate,hourut,indap)
+c GCPM: next the maps of foF2 and M3000
+        if(gtop) goto 2356
 
         if(iesn.lt.3) then
            xKpsum=0
@@ -1416,67 +1435,23 @@ C
         IF(sam_moye.AND.(nmonth.EQ.nmono)) GOTO 4292
       endif
 
+c GCPM: F2COEF (irifun.for) reads the files 'ccirNN.asc' and 'ursiNN.asc',
+c each of them only once. This was done here, at every change of the month.
 7797    URSIFO=URSIF2
-        WRITE(FILNAM,104) MONTH+10
-104         FORMAT('ccir',I2,'.asc')
-c-web-for webversion
-c104     FORMAT('/var/www/omniweb/cgi/vitmo/IRI/ccir',I2,'.asc')
-        OPEN(IUCCIR,FILE=TRIM(libpath)//'iri-2026/'//TRIM(FILNAM),
-     &          STATUS='OLD',ERR=8448,FORM='FORMATTED')
-        READ(IUCCIR,4689) F2,FM3
-4689    FORMAT(1X,4E15.8)
-        CLOSE(IUCCIR)
-C
-C then URSI if chosen ....................................
-C
-        if(URSIF2) then
-          WRITE(FILNAM,1144) MONTH+10
-1144          FORMAT('ursi',I2,'.asc')
-c-web-for webversion
-c1144    FORMAT('/var/www/omniweb/cgi/vitmo/IRI/ursi',I2,'.asc')
-          OPEN(IUCCIR,FILE=TRIM(libpath)//'iri-2026/'//TRIM(FILNAM),
-     &         STATUS='OLD',ERR=8448,FORM='FORMATTED')
-          READ(IUCCIR,4689) F2
-          CLOSE(IUCCIR)
-          endif
+        CALL F2COEF(IUCCIR,MONTH,URSIF2,F2,FM3)
 
 C
 C READ CCIR AND URSI COEFFICIENT SET FOR NMONTH, i.e. previous 
 c month if day is less than 15 and following month otherwise 
 C
 
-4293    continue
-
-c
-c first CCIR ..............................................
-c
-
-        WRITE(FILNAM,104) NMONTH+10
-        OPEN(IUCCIR,FILE=TRIM(libpath)//'iri-2026/'//TRIM(FILNAM),
-     &          STATUS='OLD',ERR=8448,FORM='FORMATTED')
-        READ(IUCCIR,4689) F2N,FM3N
-        CLOSE(IUCCIR)
-
-C
-C then URSI if chosen .....................................
-C
-        if(URSIF2) then
-          WRITE(FILNAM,1144) NMONTH+10
-          OPEN(IUCCIR,FILE=TRIM(libpath)//'iri-2026/'//TRIM(FILNAM),
-     &         STATUS='OLD',ERR=8448,FORM='FORMATTED')
-          READ(IUCCIR,4689) F2N
-          CLOSE(IUCCIR)
-          endif
-
-        GOTO 4291
-        
-8448    error stop 'The file ' // FILNAM // ' is not in your directory.'
-        GOTO 3330
+4293    CALL F2COEF(IUCCIR,NMONTH,URSIF2,F2N,FM3N)
 C
 C LINEAR INTERPOLATION IN SOLAR ACTIVITY. IG12 used for foF2
 C
 
 4291    continue
+        newmap=.true.
         RR2=ARIG(1)/100.
         RR2N=ARIG(2)/100.
         RR1=1.-RR2
@@ -1501,10 +1476,12 @@ C
               enddo
            enddo
 
-4292    zfof2  =  FOUT(MODIP,LATI,LONGI,HOURUT,FF0)
-        fof2n  =  FOUT(MODIP,LATI,LONGI,HOURUT,FF0N)
-        zm3000 = XMOUT(MODIP,LATI,LONGI,HOURUT,XM0)
-        xm300n = XMOUT(MODIP,LATI,LONGI,HOURUT,XM0N)
+4292    continue
+c GCPM: foF2 and M3000 are not needed for hmF2
+        if(igcpm.eq.1) goto 2253
+c GCPM: these were four calls of FOUT and XMOUT
+        call F2MAPS(MODIP,LATI,LONGI,HOURUT,newmap,FF0,FF0N,XM0,XM0N,
+     &       zfof2,fof2n,zm3000,xm300n)
         midm=15
         if(month.eq.2) midm=14
         if (iday.lt.midm) then
@@ -1534,11 +1511,14 @@ c
         stormcorr=-1.
         estormcor=-1.
         index_3h_ap=indap(13)
+c GCPM: xkp is not needed for Ne
+        if(igcpm.gt.0) goto 2254
         if(index_3h_ap.gt.-1) then
  	   xkp=ckp(index_3h_ap)
         else     
            xkp=3.0
 	endif   
+2254    continue
            
 c
 c stormtime updating for foF2 (foF2s, NmF2s) 
@@ -1557,6 +1537,8 @@ c latitude and longitude
            fof2s=fof2*stormcorr
            NMF2S=1.24E10*FOF2S*FOF2S
            endif
+c GCPM: next hmF2
+        if(gtop) goto 2253
 c
 c stormtime updating for foE (foEs, NmEs)
 c
@@ -1631,7 +1613,7 @@ c AMTB digisonde model
            endif
 
 c SHUBIN-COSMIC model
-	CALL model_hmF2(iday,month,hourut,modip,
+2253	CALL model_hmF2(iday,month,hourut,modip,
      &	   longi,F10781,HMF2)
 
 9917    nmono=nmonth
@@ -1645,6 +1627,15 @@ c SHUBIN-COSMIC model
         ut0=hourut
         foF2ino=foF2in
         hmF2ino=hmF2in
+c GCPM: end of the calculation if only hmF2 was asked for
+        if(igcpm.eq.1) then
+           oarr(2)=hmF2
+           oarr(33)=rssn
+           oarr(39)=gind
+           oarr(41)=f107d
+           oarr(46)=f10781
+           goto 3330
+           endif
 c
 c topside profile parameters .............................
 c
@@ -1686,6 +1677,29 @@ c option to use unlimited F10.7M for the topside
          Z2=Z/(BETA*Z1*Z1)
          DELTA=(ETA/Z1-ZETA/2.0)/(ETA*Z2+ZETA/400.0)
       endif
+
+c
+c GCPM: Ne for a height at or above hmF2, as XE_1 and the lines after its
+c call below calculate it. The complete profile is needed below hmF2 (and
+c below 80 km, which is the highest value of HNEA).
+c
+      if(gtop) then
+         if(heibeg.ge.hmF2.and.heibeg.ge.80.) then
+           elede=XE1(HEIBEG)
+           if(heibeg.gt.hmF2.and.elede.gt.nmf2s) elede=nmf2s
+           outf(1,1)=elede
+           oarr(1)=nmf2s
+           oarr(2)=hmF2
+           oarr(33)=rssn
+           oarr(39)=gind
+           oarr(41)=f107d
+           oarr(46)=f10781
+           oarr(100)=foF2
+           goto 3330
+           endif
+         gtop=.false.
+         goto 2250
+         endif
 
 c
 c Calculation of parameters for 2001cor and COR2 topside
@@ -2401,6 +2415,8 @@ c
 c plasma-frequency divided by gyro-frequency
 c	
   
+c GCPM: babs is not calculated when igcpm.gt.0
+      if(igcpm.gt.0) goto 330
       pf_gf = 3.2045e-3 * sqrt(elede/1.e6)/babs	
       OUTF(15,kk)=pf_gf
 

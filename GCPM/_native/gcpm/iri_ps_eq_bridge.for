@@ -50,7 +50,7 @@ d	print *,'entering iri_ps_eq_bridge',amlt,itime,am1,b1,x234
 
 c  get height and densiy of the f2 peak
 d	  print *,'iri_ps_eq_bridge calling iri_sm @r',r,along
-	call iri_sm(alatr,along,r,itime,outf,oarr)
+	call iri_sm_hmf2(alatr,along,r,itime,outf,oarr)
 	rf2=oarr(2)/re+1.0
 d     print *,'f2:',rf2
 

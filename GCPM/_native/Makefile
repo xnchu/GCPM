@@ -26,7 +26,7 @@ obj:
 	cd iri-2026 && $(MAKE)
 	cd xform && $(MAKE)
 	cd gcpm && $(MAKE)
-	$(CC) -c -fPIC gcpm_core.c -o gcpm_core.o
+	$(CC) -O2 -c -fPIC gcpm_core.c -o gcpm_core.o
 
 lib: obj
 	$(FC) -fPIC -fno-automatic -ffree-line-length-none --std=legacy \

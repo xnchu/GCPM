@@ -5,8 +5,20 @@ c	iverse = 1 straight transform
 c	      =-1 inverse transform
 c
 	subroutine t3(itime,x_in,x_out,iverse)
-	real x_in(3),x_out(3),q_c(3),psi
+	real x_in(3),x_out(3),psi
 	integer*4 itime(2),iverse
+c
+	call t3_angle(itime,psi)
+	call rotate_x(iverse*psi,x_in,x_out)
+c
+	return
+	end
+c
+c	the angle psi of t3; it depends only on time
+c
+	subroutine t3_angle(itime,psi)
+	real q_c(3),psi
+	integer*4 itime(2)
 c
 	call get_q_c(itime,q_c)
 c
@@ -15,7 +27,6 @@ c
 	else
 	  psi=-atan(q_c(2)/q_c(3))
 	end if
-	call rotate_x(iverse*psi,x_in,x_out)
 c
 	return
 	end

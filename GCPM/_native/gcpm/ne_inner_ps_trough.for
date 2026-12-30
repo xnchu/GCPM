@@ -154,7 +154,7 @@ c the polar cap model also calls IRI and so changes rz12 and f107.
 c  call IRI to get the value of rz12 loaded
 	  alatr=0.0
 	  along=0.0
-	  call iri_sm(alatr,along,r,itime,outf,oarr)
+	  call iri_sm_hmf2(alatr,along,r,itime,outf,oarr)
 	end if
 
 c x234 depends on al as well as on time, so it is calculated on every call

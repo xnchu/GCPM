@@ -55,15 +55,15 @@ c	alatr=acos(cosrl)  !Trevor Garner found error assuming north only, now pass la
 	along=amod((amlt+12.0),24.0)*amltrad
 	cosrl=amin1(sqrt(r/al),1.0)
 	alatrl=acos(cosrl)*ahemisphere
-	  call iri_sm(alatrl,along,r,itime,outf,oarr)
+	  call iri_sm_hmf2(alatrl,along,r,itime,outf,oarr)
       r2=oarr(2)/re+1.0
 	cosrl=amin1(sqrt(r2/al),1.0)
 	alatrl=acos(cosrl)*ahemisphere
-	  call iri_sm(alatrl,along,r2,itime,outf,oarr)
+	  call iri_sm_hmf2(alatrl,along,r2,itime,outf,oarr)
       r2=oarr(2)/re+1.0
 	cosrl=amin1(sqrt(r2/al),1.0)
 	alatrl=acos(cosrl)*ahemisphere
-	  call iri_sm(alatrl,along,r2,itime,outf,oarr)
+	  call iri_sm_hmf2(alatrl,along,r2,itime,outf,oarr)
 
 c approximate the F2 peak along the L-shell=al
 	rf2=oarr(2)/re+1.0

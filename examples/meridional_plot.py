@@ -11,7 +11,7 @@ fig = plot_meridian_slice(
     time='2015-03-17T12:00',
     kp=2.0,
     Rmax=6.0,
-    dR=0.25,
+    dR=0.05,
 )
 
 fig.savefig("meridional_slice.png", dpi=150, bbox_inches="tight")

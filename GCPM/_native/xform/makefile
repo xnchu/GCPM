@@ -3,8 +3,8 @@
 FC = gfortran
 
 all:
-	$(FC) -w -c -fPIC -fno-automatic *.for
-	$(FC) -w -c -fPIC -fno-automatic *.FOR
+	$(FC) -O2 -w -c -fPIC -fno-automatic *.for
+	$(FC) -O2 -w -c -fPIC -fno-automatic *.FOR
 
 clean:
 	rm -f *.o

@@ -29,6 +29,12 @@ void getlibpath_(char *libpath, int *lp, long int n);
 extern void gcpm_v24_(int *itime, float *r, float *amlt, float *alatr,
                       float *akp, float *outn);
 
+extern void iri_sm_shortcuts_(int *ion);
+
+/* For the tests: turn the shortcuts of iri_sm (gcpm/iri_sm.for) off (on = 0) or
+   on again (the default). They only save time; the densities are the same. */
+void gcpm_set_shortcuts(int on);
+
 /* In both interfaces ms is the time of day (UTC) in milliseconds, one per point */
 
 /* SM Cartesian interface */

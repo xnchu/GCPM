@@ -18,7 +18,7 @@ _SPECIES = [
 ]
 
 
-def plot_meridian_slice(mlt, time, kp=1.0, Rmax=8.0, dR=0.5, zlog=True, cmap="jet", verbose=False):
+def plot_meridian_slice(mlt, time, kp=1.0, Rmax=8.0, dR=0.1, zlog=True, cmap="jet", verbose=False):
     """
     Plot GCPM v2.4 plasma densities in a meridional plane at fixed MLT.
 
@@ -36,7 +36,7 @@ def plot_meridian_slice(mlt, time, kp=1.0, Rmax=8.0, dR=0.5, zlog=True, cmap="je
         corner cells are the farthest out, so this needs Rmax greater than
         1/sqrt(2) (about 0.71) and a dR that is small enough.
     dR : float, optional
-        Grid spacing in R_E (default 0.5). The grid has a whole number of
+        Grid spacing in R_E (default 0.1). The grid has a whole number of
         cells from -Rmax to Rmax, so if dR does not divide 2 * Rmax the
         spacing is the possible one closest to dR.
     zlog : bool, optional

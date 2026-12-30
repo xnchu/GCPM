@@ -6,6 +6,7 @@ import calendar
 import datetime
 import importlib.util
 import os
+import platform
 import subprocess
 import sys
 import warnings
@@ -1134,3 +1135,86 @@ for path in (b'/short/path/', b'x' * 512, b'x' * 513, b'x' * 5000):
 print("ok")
 """)
     assert result.returncode == 0 and result.stdout.strip() == "ok", result.stderr
+
+
+def _set_shortcuts(on):
+    """Turn the shortcuts of iri_sm.for off or on. They must not change any result."""
+    import ctypes as ct
+    from GCPM._loader import _lib
+    _lib.gcpm_set_shortcuts.restype = None
+    _lib.gcpm_set_shortcuts.argtypes = [ct.c_int]
+    _lib.gcpm_set_shortcuts(int(on))
+
+
+def _assert_same_densities(actual, expected, message):
+    # With fused multiply-add (arm64) the two paths may be rounded differently by the compiler.
+    if platform.machine().lower() in ('x86_64', 'amd64'):
+        np.testing.assert_array_equal(actual, expected, err_msg=message)
+    else:
+        np.testing.assert_allclose(actual, expected, rtol=1e-4, err_msg=message)
+
+
+def test_kept_values_of_other_locations_are_not_used():
+    # The values kept for recent locations are found by a hash of latitude and longitude. A slice has
+    # enough points for many of them to share a hash. They must give the same densities as in short
+    # pieces, before each of which the kept values are dropped.
+    from GCPM import gcpm_v24
+    edges = np.linspace(-8, 8, 201)
+    x, y = (c.ravel() for c in np.meshgrid(*[0.5 * (edges[1:] + edges[:-1])] * 2))
+    outside = np.hypot(x, y) >= 1.0
+    x, y = x[outside], y[outside]
+    time = '2015-03-17T12:00'
+    for name, call in (('equatorial', lambda i: gcpm_v24(x[i], y[i], np.zeros_like(x[i]), time, 2.0)),
+                       ('meridional', lambda i: gcpm_v24(x[i], np.zeros_like(x[i]), y[i], time, 2.0))):
+        pieces = []
+        for start in range(0, x.size, 50):
+            _set_shortcuts(True)  # drops the kept values
+            pieces.append(call(slice(start, start + 50)))
+        _set_shortcuts(True)
+        _assert_same_densities(call(slice(None)), np.concatenate(pieces, axis=1), name)
+
+
+@pytest.mark.filterwarnings('ignore:.*before 2000')
+def test_shortcuts_do_not_change_the_densities():
+    # GCPM asks IRI only for the topside where that is enough, and keeps the values of recent
+    # locations. Both depend on the order of the points, so they are evaluated in several orders.
+    rng = np.random.default_rng(20)
+    n = 700
+    # a third of them below about 640 km altitude, where the F2 peak and the bottomside are, the rest
+    # out to 9 R_E; half of the points at a few repeated MLTs and latitudes
+    r = np.where(rng.random(n) < 0.35, 1.015 + 0.085 * rng.random(n), 1.015 + 8 * rng.random(n)**2)
+    mlt = np.where(rng.random(n) < 0.5, rng.choice([0.0, 6.0, 9.3, 12.0, 21.0], n), 24 * rng.random(n))
+    lat = np.where(rng.random(n) < 0.5, rng.choice([0.0, 28.0, -63.0, 86.0], n),
+                   np.degrees(np.arcsin(rng.uniform(-1, 1, n))))
+    kp = rng.choice([0.0, 2.0, 5.3, 9.0], n)
+    # storm and quiet, days next to each other, both sides of mid-month and of the end of a year
+    times = np.array(['2003-10-30T21:00', '2003-10-29T09:00', '2015-12-31T23:59', '2016-01-01T00:00',
+                      '2016-01-01T14:00', '2016-02-13T06:00', '2016-02-15T06:00', '1958-01-01T03:00',
+                      '1986-06-21T12:00'], dtype='datetime64[ms]')
+    time = times[rng.integers(0, times.size, n)]
+    # vertical profiles through the F2 peak: the same location above and below it
+    r[:240] = 1.015 + 0.085 * rng.random(240)
+    mlt[:240], lat[:240], time[:240] = 9.3, np.repeat([0.0, 28.0, -63.0], 80), times[2]
+
+    def evaluate(order):
+        ne = np.empty((4, n), dtype=np.float32)
+        ne[:, order] = _native(r[order], mlt[order], lat[order], time[order], kp[order])
+        return ne
+
+    by_time = np.argsort(time, kind='stable')
+    try:
+        _set_shortcuts(False)
+        expected = evaluate(by_time)
+        _set_shortcuts(True)
+        assert np.isfinite(expected).all() and (expected[0] > 0).all()
+        _assert_same_densities(evaluate(by_time), expected, 'sorted by time')
+        _assert_same_densities(evaluate(np.arange(n)), expected, 'times mixed')
+        _assert_same_densities(evaluate(rng.permutation(n)), expected, 'shuffled')
+        # changing the switch between two calls for the same time and location
+        for i in range(0, n, 25):
+            for on in (True, False, True, True):
+                _set_shortcuts(on)
+                again = np.ravel(_native(r[i], mlt[i], lat[i], time[i], kp[i]))
+                _assert_same_densities(again, expected[:, i], f'point {i}, shortcuts {on}')
+    finally:
+        _set_shortcuts(True)

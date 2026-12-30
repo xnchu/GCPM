@@ -8,6 +8,10 @@ int gcpm_abi_version(void) {
     return GCPM_ABI_VERSION;
 }
 
+void gcpm_set_shortcuts(int on) {
+    iri_sm_shortcuts_(&on);
+}
+
 /* ------------------------------------------------------------------ */
 /* Data path bridge: Python sets path; IRI-2026 Fortran reads it back  */
 /* ------------------------------------------------------------------ */

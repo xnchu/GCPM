@@ -82,7 +82,7 @@ print("=" * 70)
 print("2. Radial Density Profile (Noon Equator)")
 print("=" * 70)
 
-r_values = np.arange(1.5, 8.5, 0.5)
+r_values = np.linspace(1.5, 8.0, 326)  # every 0.02 R_E
 x = r_values.copy()
 y = np.zeros_like(x)
 z = np.zeros_like(x)
@@ -91,16 +91,16 @@ ne, nH, nHe, nO = gcpm_v24(x, y, z, time='2015-03-17T12:00', kp=2.0)
 
 print(f"  {'R (RE)':>8}  {'ne':>12}  {'nH+':>12}  {'nHe+':>12}  {'nO+':>12}")
 print("  " + "-" * 62)
-for i, r in enumerate(r_values):
-    print(f"  {r:8.1f}  {ne[i]:12.2f}  {nH[i]:12.2f}  {nHe[i]:12.2f}  {nO[i]:12.2f}")
+for i in range(0, len(r_values), 25):  # print every 0.5 R_E
+    print(f"  {r_values[i]:8.1f}  {ne[i]:12.2f}  {nH[i]:12.2f}  {nHe[i]:12.2f}  {nO[i]:12.2f}")
 print()
 
 # Plot the radial profile
 fig, ax = plt.subplots(figsize=(8, 5))
-ax.semilogy(r_values, ne,  'k-o',  ms=4, label=r'$n_e$')
-ax.semilogy(r_values, nH,  'r-s',  ms=4, label=r'$n_{H^+}$')
-ax.semilogy(r_values, nHe, 'b-^',  ms=4, label=r'$n_{He^+}$')
-ax.semilogy(r_values, nO,  'g-D',  ms=4, label=r'$n_{O^+}$')
+ax.semilogy(r_values, ne,  'k-',  lw=2, label=r'$n_e$')
+ax.semilogy(r_values, nH,  'r-',  lw=2, label=r'$n_{H^+}$')
+ax.semilogy(r_values, nHe, 'b-',  lw=2, label=r'$n_{He^+}$')
+ax.semilogy(r_values, nO,  'g-',  lw=2, label=r'$n_{O^+}$')
 ax.set_xlabel('Radial Distance ($R_E$)', fontsize=12)
 ax.set_ylabel('Number Density (cm$^{-3}$)', fontsize=12)
 ax.set_title('GCPM v2.4 Radial Profile — Noon Equator\n'
@@ -138,7 +138,7 @@ print(f"  nH+ = {nH_n[0]:.2f} cm^-3")
 print()
 
 # MLT scan at fixed r=3.5 R_E in the equatorial plane
-mlt_values = np.linspace(0.0, 24.0, 49)  # 0 to 24 MLT
+mlt_values = np.linspace(0.0, 24.0, 481)  # 0 to 24 MLT
 r_arr   = np.full_like(mlt_values, 3.5)
 lat_arr = np.zeros_like(mlt_values)
 
@@ -177,7 +177,7 @@ print("=" * 70)
 print("4. Kp Dependence — Storm vs Quiet Plasmasphere")
 print("=" * 70)
 
-r_fine = np.arange(2.0, 8.0, 0.2)
+r_fine = np.linspace(2.0, 8.0, 301)
 x_fine = r_fine.copy()
 y_fine = np.zeros_like(x_fine)
 z_fine = np.zeros_like(x_fine)
@@ -216,7 +216,7 @@ print("=" * 70)
 print("5. Latitude Profile — Density at Constant Radial Distance")
 print("=" * 70)
 
-lat_deg = np.linspace(-60, 60, 61)
+lat_deg = np.linspace(-60, 60, 481)
 lat_rad = np.deg2rad(lat_deg)
 r_lat   = np.full_like(lat_rad, 3.0)
 mlt_lat = np.full_like(lat_rad, 12.0)
@@ -258,7 +258,7 @@ print("6. Latitude Profile — Field-Aligned Density at Constant L-Shell")
 print("=" * 70)
 
 L_shell = 3.0
-lat_fa_deg = np.linspace(-60, 60, 61)
+lat_fa_deg = np.linspace(-60, 60, 481)
 lat_fa_rad = np.deg2rad(lat_fa_deg)
 r_fa = L_shell * np.cos(lat_fa_rad) ** 2   # dipole: r = L cos^2(lambda)
 mlt_fa = np.full_like(lat_fa_rad, 12.0)
@@ -307,7 +307,7 @@ fig_eq = plot_equator_slice(
     time='2015-03-17T12:00',
     kp=2.0,
     Rmax=8.0,      # plot extent in R_E
-    dR=0.5,        # grid resolution (smaller = finer but slower)
+    dR=0.05,       # grid spacing in R_E (time goes as 1/dR^2)
     zlog=True,     # logarithmic color scale
     cmap="jet",    # colormap
 )
@@ -331,7 +331,7 @@ fig_mer = plot_meridian_slice(
     time='2015-03-17T12:00',
     kp=2.0,
     Rmax=6.0,
-    dR=0.5,
+    dR=0.05,
     zlog=True,
     cmap="jet",
 )
@@ -351,7 +351,7 @@ print("9. Custom 2D Plot — Equatorial Electron Density")
 print("=" * 70)
 
 Rmax = 8.0
-dR = 0.3
+dR = 0.05
 edges = np.linspace(-Rmax, Rmax, int(2 * Rmax / dR) + 1)
 centers = 0.5 * (edges[:-1] + edges[1:])
 xg, yg = np.meshgrid(centers, centers)
@@ -383,8 +383,8 @@ theta = np.linspace(0, 2 * np.pi, 360)
 ax.fill(np.cos(theta), np.sin(theta), color="lightgray", zorder=5)
 ax.plot(np.cos(theta), np.sin(theta), "k-", lw=0.8, zorder=6)
 
-# Sun direction arrow
-ax.annotate("Sun", xy=(-Rmax * 0.85, 0), fontsize=10, ha="center", va="center",
+# Sun direction label
+ax.annotate("Sun", xy=(0, Rmax * 0.9), fontsize=10, ha="center", va="center",
             color="orange", fontweight="bold")
 
 ax.set_xlim(Rmax, -Rmax)   # y_SM axis (dusk on left)
@@ -412,7 +412,7 @@ print("=" * 70)
 print("10. Dawn-Dusk Asymmetry")
 print("=" * 70)
 
-r_asym = np.arange(2.0, 8.0, 0.2)
+r_asym = np.linspace(2.0, 8.0, 301)
 lat_zero = np.zeros_like(r_asym)
 
 # Dawn: MLT = 6
@@ -460,7 +460,7 @@ print("=" * 70)
 print("11. Ion Composition Fractions vs Radial Distance")
 print("=" * 70)
 
-r_comp = np.arange(1.5, 7.0, 0.2)
+r_comp = np.linspace(1.5, 7.0, 276)
 x_comp = r_comp.copy()
 y_comp = np.zeros_like(x_comp)
 z_comp = np.zeros_like(x_comp)
