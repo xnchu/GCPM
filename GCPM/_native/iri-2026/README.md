@@ -72,15 +72,16 @@ The other sources and all data files are unchanged.
 ## Compilation
 
 `makefile` compiles the sources with
-`gfortran -O2 -w -c -fPIC -std=legacy -fno-automatic`. It is called by `../Makefile`. With `-O2` the
-densities are the same to the last bit as without optimisation (x86-64; gfortran 7.5, 12.5 and 14.3).
+`gfortran -O2 -w -c -fPIC -std=legacy -fno-automatic -ffp-contract=off`. It is called by `../Makefile`.
+Both builds disable fused multiply-add because it changes the rounding of most densities.
+With `-O2` the densities are the same to the last bit as without optimisation
+(x86-64 with gfortran 7.5, 12.5 and 14.3).
 Do not add `-Ofast` or `-ffast-math`, which change the order of operations, or `-march=native`, which
 makes the results depend on the computer the library is built on.
 
 On x86-64 the sources are compiled a second time for `gcpm_v24_avx2.so`, with
-`-mavx2 -ffp-contract=off -ftree-vectorize` added (`AVX2_FLAGS` in `../Makefile`); the object files go
-to `avx2/`. The densities are the same to the last bit as those of `gcpm_v24.so`. This needs
-`-ffp-contract=off`, and no `-mfma`: with fused multiply-add most densities change. Do not use `-O3`
-either: gfortran then calls the vector versions of `sin`, `cos` and `pow` in glibc, which may round
-differently, and it is hardly faster. For the same reason the Fortran of this library is compiled with
-`-nostdinc`: gfortran 10 and later then does not read the glibc file that declares those vector versions.
+`-mavx2 -ftree-vectorize -nostdinc` added (`AVX2_FFLAGS` in `../Makefile`). The object files go
+to `avx2/`. The densities are the same to the last bit as those of `gcpm_v24.so`. Avoid `-O3` because
+it gives little extra speed and can introduce calls to glibc's vector versions of `sin`, `cos` and
+`pow`, which may round differently. With `-nostdinc`, gfortran 10 and later skip the glibc file that
+declares those vector versions.

@@ -50,6 +50,22 @@ def test_library_in_use(monkeypatch, gcpm_avx2):
     assert os.path.samefile(path, os.path.join(PACKAGE_DIR, '_native', LIBRARY_FILES[expected]))
 
 
+@pytest.mark.parametrize('gcpm_avx2', [None, '0'])
+def test_benchmark_reports_loaded_library(monkeypatch, tmp_path, gcpm_avx2):
+    name, _ = _library_in_use(monkeypatch, gcpm_avx2)
+    # The benchmark writes next to the script. Keep its output out of the source tree.
+    script = 'benchmark_fortran_programs.py'
+    shutil.copy(os.path.join(os.path.dirname(__file__), script), tmp_path)
+    result = _run_python(f"""
+import runpy, sys
+sys.argv = [{script!r}, '--quick']
+runpy.run_path(sys.argv[0], run_name='__main__')
+""", cwd=str(tmp_path))
+    assert result.returncode == 0, result.stderr
+    report = tmp_path / 'test_outputs' / 'quick' / 'runtime_test2.md'
+    assert LIBRARY_FILES[name] in report.read_text()
+
+
 def test_both_libraries_give_the_same_densities(monkeypatch, tmp_path):
     if _library_in_use(monkeypatch, None)[0] != 'avx2':
         pytest.skip("this computer does not use the AVX2 library")

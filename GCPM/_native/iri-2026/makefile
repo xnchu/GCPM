@@ -2,7 +2,7 @@
 # (see ../Makefile).
 FC = gfortran
 
-GFORTRAN_FLAGS = -O2 -w -c -fPIC -std=legacy -fno-automatic
+GFORTRAN_FLAGS = -O2 -w -c -fPIC -std=legacy -fno-automatic -ffp-contract=off
 SOURCES = irisub.for irifun.for igrf.for cira.for iridreg.for iritec.for \
           iriflip.for rocdrift.for
 

@@ -2,7 +2,7 @@
 # (see ../Makefile).
 FC = gfortran
 
-GFORTRAN_FLAGS = -O2 -w -c -fPIC -fno-automatic -fd-lines-as-comments --std=legacy
+GFORTRAN_FLAGS = -O2 -w -c -fPIC -fno-automatic -fd-lines-as-comments --std=legacy -ffp-contract=off
 
 .PHONY: all avx2 clean
 

@@ -47,7 +47,7 @@ def main():
 
     # Ensure the package is importable from the repo root
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-    from GCPM import gcpm_v24
+    from GCPM import _loader, gcpm_v24
 
     TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
     OUTPUT_DIR = os.path.join(TESTS_DIR, "test_outputs", *(["quick"] if args.quick else []))
@@ -308,7 +308,7 @@ def main():
             )
 
         f.write("\n## Notes\n\n")
-        f.write("- Python wrapper calls the same Fortran shared library (`gcpm_v24.so`) via ctypes.\n")
+        f.write(f"- Python wrapper calls `{os.path.basename(_loader._lib_path)}` via ctypes.\n")
         f.write("- Timings include only the `gcpm_v24.native()` call, not I/O.\n")
         f.write("- The vectorised ctypes interface passes all grid points in a single call.\n")
 
