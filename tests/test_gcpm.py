@@ -876,6 +876,58 @@ def test_time_just_before_midnight_stays_on_its_day():
     assert np.all(np.isfinite(_native(4.0, 12, 0, times[0], 2.0)))
 
 
+def _call_and_warnings(call, *args):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        out = np.array(call(*args))
+    return out, {(x.category, str(x.message)) for x in w}
+
+
+def test_a_single_point_is_treated_like_an_array():
+    # One point takes shortcuts in the checks of the positions and in the conversion of the time.
+    # Densities and position warnings must be those of an array that has the point twice.
+    from GCPM import gcpm_v24
+    below, above = np.nextafter(np.float32(1.0), np.float32([0.0, 2.0]))
+    sm = [(r, 0.0, 0.0) for r in (0.5, below, 1.0, above, 1.0005, 1.01, -3.0, np.nan, np.inf, 1e25)]
+    sm += [(0.6, 0.6, 0.6), (0.57, -0.57, 0.57), (0.0, 0.0, 1.5), (0.0, 0.0, 0.0)]
+    native = [(r, 12.0, 0.0) for r in (0.5, below, 1.0, above, np.nan, np.inf)]
+    native += [(3.0, mlt, 0.1) for mlt in (0.0, -0.0, 1e-9, -1e-9, 23.9, 23.95, 23.9999999999, 24.0,
+                                           24.5, -6.0, np.nan, np.inf)]
+    half_pi = np.float32(np.pi / 2)
+    native += [(3.0, 12.0, lat) for lat in (1.569, 1.5705, np.pi / 2, -np.pi / 2, 1.5708, 2.0, np.nan,
+                                            np.nextafter(half_pi, np.float32(2.0)))]
+    seen = set()
+    for call, points in ((gcpm_v24, sm), (gcpm_v24.native, native)):
+        for point in points:
+            expected, expected_warnings = _call_and_warnings(call, *([v, v] for v in point), T0, 2.0)
+            for form in (point, [[v] for v in point], [np.float32(v) for v in point]):
+                out, found = _call_and_warnings(call, *form, T0, 2.0)
+                np.testing.assert_array_equal(out, expected[:, :1], err_msg=str(point))
+                assert found == expected_warnings, point
+            seen |= found
+    assert len(seen) >= 3  # inside the Earth, alatr, and NumPy's overflow of 1e25 squared
+
+
+def test_time_fields_of_one_time_are_those_of_an_array():
+    from GCPM.gcpm_v24 import _parse_time, _time_fields
+    times = [f'{FIRST_DAY}T00:00', '1969-12-31T23:59:59.999', '1970-01-01', '2000-02-29T12:00',
+             '2015-12-31T23:59:59.999', '2016-12-31T00:00:00.001', f'{LAST_DAY}T23:59:59.999']
+    expected = _time_fields(_parse_time(times))
+    for i, time in enumerate(times):
+        fields = _time_fields(_parse_time(time))
+        assert all(f.shape == () and f.dtype == np.int32 for f in fields)
+        assert [int(f) for f in fields] == [int(e[i]) for e in expected], time
+
+
+def test_dates_at_the_limits_of_the_warnings():
+    from GCPM import gcpm_v24
+    for time, expected in (('1999-12-31T23:59:59.999', 1), ('2000-01-01T00:00', 0),
+                           (f'{LAST_MEASURED}T23:59:59.999', 0),
+                           (_days_after(LAST_MEASURED, 1) + 'T00:00', 1)):
+        for form in (time, [time], [time, time]):
+            assert len(_call_and_warnings(gcpm_v24, 4.0, 0.0, 0.0, form)[1]) == expected, form
+
+
 @pytest.fixture
 def plt():
     """

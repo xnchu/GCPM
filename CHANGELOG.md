@@ -133,6 +133,10 @@
   approximated: 10,068 reference points and 14,400 points in mixed order are bit-identical to the previous
   version with gfortran 7.5, 12.5 and 14.3 on x86-64. The edits of the IRI sources are listed in
   `GCPM/_native/iri-2026/README.md`.
+- A call for a single point takes about 0.06 ms in place of 0.17 ms (4 to 8 R_E on the equator, one core of
+  a Xeon Gold 6140), because the Python part of a call takes 0.03 ms in place of 0.14 ms. Results,
+  warnings and errors are the same. The arrays are handed to the library by address, and a scalar
+  time, position or Kp is checked without NumPy's array functions.
 - The bundled ionosphere model is IRI-2026 in place of IRI-2020. Sources and data files come from
   the iri2026 package (version 2026.1.0, <https://github.com/xnchu/iri2026>) and are in
   `GCPM/_native/iri-2026/`; the README in that directory lists the local edits: IRI finds
