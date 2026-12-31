@@ -18,7 +18,8 @@ _SPECIES = [
 ]
 
 
-def plot_equator_slice(time, kp=1.0, Rmax=10.0, dR=0.1, zlog=True, cmap="jet", verbose=False):
+def plot_equator_slice(time, kp=1.0, Rmax=10.0, dR=0.1, zlog=True, cmap="jet", verbose=False,
+                       workers=1):
     """
     Plot GCPM v2.4 plasma densities in the equatorial (SM x-y) plane.
 
@@ -43,6 +44,9 @@ def plot_equator_slice(time, kp=1.0, Rmax=10.0, dR=0.1, zlog=True, cmap="jet", v
         Matplotlib colormap name (default 'jet').
     verbose : bool, optional
         Print model calculation progress (default False).
+    workers : int, optional
+        Number of processes among which the grid cells are divided (default 1),
+        as for gcpm_v24. The densities are the same as with workers=1.
 
     Returns
     -------
@@ -71,7 +75,7 @@ def plot_equator_slice(time, kp=1.0, Rmax=10.0, dR=0.1, zlog=True, cmap="jet", v
 
     ne[valid], nH[valid], nHe[valid], nO[valid] = gcpm_v24(
         xc[valid], yc[valid], zc[valid],
-        time, kp=kp, verbose=verbose,
+        time, kp=kp, verbose=verbose, workers=workers,
     )
 
     results = [ne, nH, nHe, nO]

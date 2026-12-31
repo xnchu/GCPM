@@ -9,6 +9,15 @@
   densities are returned in the broadcast shape, which can have any number of dimensions.
 - `time` also accepts `datetime.date` (midnight UTC), timezone-aware datetimes, and strings with `Z` or
   a UTC offset. Times with a time zone are converted to UTC.
+- `workers=N` for `gcpm_v24`, `gcpm_v24.native`, `plot_equator_slice` and `plot_meridian_slice` divides
+  the points among N processes. The densities are the same as with `workers=1` to the last bit, also where
+  the model carries a fit over from one point to the next on its field line: the points are divided only
+  between different field lines, times or Kp. Compared with 1, 2, 3 and 8 workers: ten workloads (257,472
+  values), and 1,600 calls with random pieces of field lines. An equatorial slice of 25,284 points takes 0.20 s with 8
+  workers in place of 1.28 s, a meridional slice, which can be divided in fewer places, 0.26 s in place of
+  0.59 s. The processes are started at the first such call (0.2 to 0.4 s), kept for later ones and end with
+  the program. They are new Python interpreters that import the same copy of GCPM, so scripts need no
+  `if __name__ == "__main__"` guard.
 - `tests/test_fortran_reference.py` compares electron densities with the output of the four test
   programs of the original GCPM v2.4 Fortran (radial line, field line, equatorial plane, meridional
   planes; 936 points sampled into `tests/data/gcpm_v24_fortran_output.csv`). The reference was made

@@ -5,12 +5,15 @@ Author: Xiangning Chu (chuxiangning_at_gmail.com)
 Provides two calling conventions:
     gcpm_v24(x, y, z, time, kp)          — SM Cartesian (primary)
     gcpm_v24.native(r, amlt, alatr, time, kp) — native dipole coordinates
+
+With workers=N the points are divided among N processes, see _workers.py.
 """
 from __future__ import annotations
 
 import ctypes as ct
 import datetime as _dt
 import functools
+import operator
 import os
 import re
 import threading
@@ -320,19 +323,48 @@ def _address(array: np.ndarray) -> int:
     return ct.addressof(ct.c_char.from_buffer(array))
 
 
-def _evaluate(lib_function: Callable, inputs: List[np.ndarray], verbose: bool) -> _DensityArrays:
-    """Call the library for inputs from _prepare_inputs."""
+def _check_workers(workers: int) -> int:
+    """The number of workers as an int, or TypeError or ValueError."""
+    if type(workers) is not int:
+        try:
+            if isinstance(workers, (bool, np.bool_)):
+                raise TypeError
+            workers = operator.index(workers)
+        except TypeError:
+            raise TypeError(f"workers must be an integer, got {type(workers).__name__}.") from None
+    if workers < 1:
+        raise ValueError(f"workers must be at least 1, got {workers}.")
+    return workers
+
+
+def _call_library(
+    lib_function: Callable, inputs: Sequence[np.ndarray], outputs: Sequence[np.ndarray], verbose: bool
+) -> None:
+    """
+    Calculate at least one point. _lib_lock must be held.
+
+    The types and sizes of the arrays are not checked here, see _prepare_inputs.
+    """
+    # Addresses and not arrays: for a single point, the conversion of eleven arrays by
+    # numpy.ctypeslib.ndpointer took as long as the calculation.
+    lib_function(*[_address(a) for a in inputs], inputs[0].size,
+                 *[_address(a) for a in outputs], int(verbose))
+
+
+def _evaluate(
+    lib_function: Callable, inputs: List[np.ndarray], verbose: bool, workers: int = 1
+) -> _DensityArrays:
+    """Densities for inputs from _prepare_inputs."""
     shape, n = inputs[0].shape, inputs[0].size
-    ne, nH, nHe, nO = (np.zeros(shape, dtype=_FLOAT32) for _ in range(4))
+    outputs = tuple(np.zeros(shape, dtype=_FLOAT32) for _ in range(4))
     if n > 0:
-        # Addresses and not arrays: for a single point, the conversion of eleven arrays by
-        # numpy.ctypeslib.ndpointer took as long as the calculation. _prepare_inputs has made
-        # sure of the types and the shape.
-        in_addresses = [_address(a) for a in inputs]
-        out_addresses = [_address(a) for a in (ne, nH, nHe, nO)]
         with _lib_lock:
-            lib_function(*in_addresses, n, *out_addresses, int(verbose))
-    return ne, nH, nHe, nO
+            if workers > 1:
+                from ._workers import evaluate
+                if evaluate(lib_function, inputs, outputs, verbose, workers):
+                    return outputs
+            _call_library(lib_function, inputs, outputs, verbose)
+    return outputs
 
 
 def gcpm_v24(
@@ -342,6 +374,7 @@ def gcpm_v24(
     time: _TimeInput,
     kp: ArrayLike = 1.0,
     verbose: bool = False,
+    workers: int = 1,
 ) -> _DensityArrays:
     """
     Calculate GCPM v2.4 plasma densities at SM Cartesian positions.
@@ -365,6 +398,13 @@ def gcpm_v24(
         Planetary Kp geomagnetic index, 0-9 (default 1.0).
     verbose : bool, optional
         Print calculation progress (default False).
+    workers : int, optional
+        Number of processes among which the points are divided (default 1, the
+        calculation runs in the calling process). The densities are the same as
+        with workers=1. The first call that uses workers starts them, which
+        takes a few tenths of a second; they are kept for later calls and end
+        with the program. Fewer are used for few points, and for points that
+        follow each other along a field line, which stay in one process.
 
     Returns
     -------
@@ -378,10 +418,14 @@ def gcpm_v24(
     ------
     ValueError
         If any time or kp is out of the valid range or masked, if a time is
-        NaT, or if the inputs cannot be broadcast against each other.
+        NaT, if the inputs cannot be broadcast against each other, or if
+        workers is less than 1.
     TypeError
-        If time or kp is not of a supported type.
+        If time or kp is not of a supported type, or workers is not an integer.
+    RuntimeError
+        If a worker process ends unexpectedly. The next call starts new ones.
     """
+    workers = _check_workers(workers)
     positions = {"x": _position_array(x).astype(_FLOAT32),
                  "y": _position_array(y).astype(_FLOAT32),
                  "z": _position_array(z).astype(_FLOAT32)}
@@ -398,7 +442,7 @@ def gcpm_v24(
             "Results may be unphysical.",
             stacklevel=2,
         )
-    return _evaluate(_lib_gcpm_v24, inputs, verbose)
+    return _evaluate(_lib_gcpm_v24, inputs, verbose, workers)
 
 
 def _gcpm_v24_native(
@@ -408,6 +452,7 @@ def _gcpm_v24_native(
     time: _TimeInput,
     kp: ArrayLike = 1.0,
     verbose: bool = False,
+    workers: int = 1,
 ) -> _DensityArrays:
     """
     Calculate GCPM v2.4 plasma densities in native dipole coordinates.
@@ -436,6 +481,13 @@ def _gcpm_v24_native(
         Planetary Kp geomagnetic index, 0-9 (default 1.0).
     verbose : bool, optional
         Print calculation progress (default False).
+    workers : int, optional
+        Number of processes among which the points are divided (default 1, the
+        calculation runs in the calling process). The densities are the same as
+        with workers=1. The first call that uses workers starts them, which
+        takes a few tenths of a second; they are kept for later calls and end
+        with the program. Fewer are used for few points, and for points that
+        follow each other along a field line, which stay in one process.
 
     Returns
     -------
@@ -449,10 +501,14 @@ def _gcpm_v24_native(
     ------
     ValueError
         If any time or kp is out of the valid range or masked, if a time is
-        NaT, or if the inputs cannot be broadcast against each other.
+        NaT, if the inputs cannot be broadcast against each other, or if
+        workers is less than 1.
     TypeError
-        If time or kp is not of a supported type.
+        If time or kp is not of a supported type, or workers is not an integer.
+    RuntimeError
+        If a worker process ends unexpectedly. The next call starts new ones.
     """
+    workers = _check_workers(workers)
     _amlt = _position_array(amlt).astype(_FLOAT64)
     if _amlt.size == 1 and 0.0 < _amlt.item() < 23.9:  # nothing to wrap
         _amlt = _amlt.astype(_FLOAT32)
@@ -480,7 +536,7 @@ def _gcpm_v24_native(
             "Some alatr values are outside [-pi/2, pi/2] radians.",
             stacklevel=2,
         )
-    return _evaluate(_lib_gcpm_v24_native, inputs, verbose)
+    return _evaluate(_lib_gcpm_v24_native, inputs, verbose, workers)
 
 
 # Attach native() as an attribute of gcpm_v24 for clean call syntax:

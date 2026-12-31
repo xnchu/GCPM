@@ -1010,7 +1010,7 @@ class _FakeModel:
         self.zero_oxygen = zero_oxygen
         self.calls = []
 
-    def __call__(self, x, y, z, time, kp=1.0, verbose=False):
+    def __call__(self, x, y, z, time, kp=1.0, verbose=False, workers=1):
         self.calls.append((np.array(x), np.array(y), np.array(z)))
         ne = (1000.0 / (x**2 + y**2 + z**2)).astype('float32')
         return ne, 0.9 * ne, 0.09 * ne, (0.0 if self.zero_oxygen else 0.01) * ne
