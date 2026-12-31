@@ -3,12 +3,7 @@ _loader.py — ctypes interface to gcpm_v24.so, or to gcpm_v24_avx2.so on CPUs w
 Author: Xiangning Chu (chuxiangning_at_gmail.com)
 """
 import ctypes as ct
-import numpy as np
 import os
-
-# ctypes array pointer types
-c_float_ptr = np.ctypeslib.ndpointer(ct.c_float, flags="C_CONTIGUOUS")
-c_int_ptr   = np.ctypeslib.ndpointer(ct.c_int,   flags="C_CONTIGUOUS")
 
 _native_dir = os.path.join(os.path.dirname(__file__), "_native")
 _lib_path   = os.path.join(_native_dir, "gcpm_v24.so")
@@ -111,18 +106,18 @@ _setpath(ct.c_char_p(_data_path))
 _lib_gcpm_v24 = _lib.GCPM_v24
 _lib_gcpm_v24.restype = None
 _lib_gcpm_v24.argtypes = [
-    c_float_ptr,  # x
-    c_float_ptr,  # y
-    c_float_ptr,  # z
-    c_int_ptr,    # year
-    c_int_ptr,    # doy
-    c_int_ptr,    # ms (milliseconds of day)
-    c_float_ptr,  # kp
+    ct.c_void_p,  # float *x
+    ct.c_void_p,  # float *y
+    ct.c_void_p,  # float *z
+    ct.c_void_p,  # int *year
+    ct.c_void_p,  # int *doy
+    ct.c_void_p,  # int *ms (milliseconds of day)
+    ct.c_void_p,  # float *kp
     ct.c_int,     # n
-    c_float_ptr,  # ne  (output)
-    c_float_ptr,  # nH  (output)
-    c_float_ptr,  # nHe (output)
-    c_float_ptr,  # nO  (output)
+    ct.c_void_p,  # float *ne  (output)
+    ct.c_void_p,  # float *nH  (output)
+    ct.c_void_p,  # float *nHe (output)
+    ct.c_void_p,  # float *nO  (output)
     ct.c_int,     # verbose
 ]
 
@@ -130,17 +125,17 @@ _lib_gcpm_v24.argtypes = [
 _lib_gcpm_v24_native = _lib.GCPM_v24_native
 _lib_gcpm_v24_native.restype = None
 _lib_gcpm_v24_native.argtypes = [
-    c_float_ptr,  # r
-    c_float_ptr,  # amlt
-    c_float_ptr,  # alatr
-    c_int_ptr,    # year
-    c_int_ptr,    # doy
-    c_int_ptr,    # ms (milliseconds of day)
-    c_float_ptr,  # kp
+    ct.c_void_p,  # float *r
+    ct.c_void_p,  # float *amlt
+    ct.c_void_p,  # float *alatr
+    ct.c_void_p,  # int *year
+    ct.c_void_p,  # int *doy
+    ct.c_void_p,  # int *ms (milliseconds of day)
+    ct.c_void_p,  # float *kp
     ct.c_int,     # n
-    c_float_ptr,  # ne  (output)
-    c_float_ptr,  # nH  (output)
-    c_float_ptr,  # nHe (output)
-    c_float_ptr,  # nO  (output)
+    ct.c_void_p,  # float *ne  (output)
+    ct.c_void_p,  # float *nH  (output)
+    ct.c_void_p,  # float *nHe (output)
+    ct.c_void_p,  # float *nO  (output)
     ct.c_int,     # verbose
 ]

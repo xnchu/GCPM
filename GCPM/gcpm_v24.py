@@ -5,11 +5,15 @@ Author: Xiangning Chu (chuxiangning_at_gmail.com)
 Provides two calling conventions:
     gcpm_v24(x, y, z, time, kp)          — SM Cartesian (primary)
     gcpm_v24.native(r, amlt, alatr, time, kp) — native dipole coordinates
+
+With workers=N the points are divided among N processes, see _workers.py.
 """
 from __future__ import annotations
 
+import ctypes as ct
 import datetime as _dt
 import functools
+import operator
 import os
 import re
 import threading
@@ -31,6 +35,14 @@ _IRI_DIR = os.path.join(_native_dir, "iri-2026")
 # The Fortran keeps all of its state in static storage and ctypes releases the
 # GIL during a call, so calls into the library must not overlap.
 _lib_lock = threading.Lock()
+
+# dtype objects, because NumPy parses a name such as "float32" at every use
+_FLOAT32, _FLOAT64 = np.dtype("float32"), np.dtype("float64")
+_INT32, _INT64 = np.dtype("int32"), np.dtype("int64")
+_DATE_MS = np.dtype("datetime64[ms]")
+
+_DAY_MS = 86400000  # milliseconds in a day
+_EPOCH_ORDINAL = _dt.date(1970, 1, 1).toordinal()
 
 
 @functools.lru_cache(maxsize=None)
@@ -58,6 +70,28 @@ def _last_measured_date() -> np.datetime64:
     yy, month, day = int(last[0:3]), int(last[3:6]), int(last[6:9])
     year = yy + (1900 if yy >= 58 else 2000)  # the file starts in 1958
     return np.datetime64(f"{year:04d}-{month:02d}-{day:02d}", "D")
+
+
+@functools.lru_cache(maxsize=None)
+def _supported_ms() -> tuple[int, int]:
+    """First and last supported millisecond, as in datetime64[ms]."""
+    first, last = _supported_date_range()
+    return int(first.astype("int64")) * _DAY_MS, (int(last.astype("int64")) + 1) * _DAY_MS - 1
+
+
+@functools.lru_cache(maxsize=None)
+def _reliable_ms() -> tuple[int, int]:
+    """First and last millisecond for which _warn_time has nothing to say."""
+    first, last = np.datetime64("2000-01-01", "D"), _last_measured_date()
+    return int(first.astype("int64")) * _DAY_MS, (int(last.astype("int64")) + 1) * _DAY_MS - 1
+
+
+def _all_between(time: np.ndarray, limits: tuple[int, int]) -> bool:
+    """Whether all datetime64[ms] times are within the limits. NaT, the lowest integer, is not."""
+    ms = time.view(_INT64)
+    if ms.size == 1:
+        return limits[0] <= ms.item() <= limits[1]
+    return ms.size == 0 or bool(limits[0] <= ms.min() and ms.max() <= limits[1])
 
 
 def _has_masked(value) -> bool:
@@ -139,7 +173,7 @@ def _parse_time(time: _TimeInput) -> np.ndarray:
     elif isinstance(time, (list, tuple)):
         # one by one, because NumPy would convert a mixed list to one common type
         if not time:
-            return np.empty(0, dtype="datetime64[ms]")
+            return np.empty(0, dtype=_DATE_MS)
         items = [_parse_time(t) for t in time]
         if any(t.shape != items[0].shape for t in items):
             raise ValueError("time must not be a ragged nested sequence.")
@@ -150,7 +184,7 @@ def _parse_time(time: _TimeInput) -> np.ndarray:
         if array.size == 0:  # an empty array has no times of a wrong type
             return np.empty(array.shape, dtype="datetime64[ms]")
         if array.dtype.kind == "M":
-            return array.astype("datetime64[ms]")
+            return array.astype(_DATE_MS)
         if array.dtype.kind in "OUT":  # object or string
             items = [_parse_time(t) for t in array.ravel().tolist()]
             return np.array(items, dtype="datetime64[ms]").reshape(array.shape)
@@ -165,6 +199,11 @@ def _parse_time(time: _TimeInput) -> np.ndarray:
 
 def _time_fields(time: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Year, day of year (1-366) and millisecond of day of datetime64[ms] times, as int32."""
+    if time.ndim == 0:
+        days, ms_of_day = divmod(time.view(_INT64).item(), _DAY_MS)
+        day = _dt.date.fromordinal(_EPOCH_ORDINAL + days)
+        fields = (day.year, day.toordinal() - _dt.date(day.year, 1, 1).toordinal() + 1, ms_of_day)
+        return tuple(np.array(field, dtype=_INT32) for field in fields)
     date = time.astype("datetime64[D]")
     year = date.astype("datetime64[Y]")
     doy = (date - year.astype("datetime64[D]")).astype("int64") + 1
@@ -174,6 +213,8 @@ def _time_fields(time: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 
 def _validate_time(time: np.ndarray) -> None:
     """Raise ValueError for NaT and for dates outside the supported range."""
+    if _all_between(time, _supported_ms()):
+        return
     if np.any(np.isnat(time)):
         raise ValueError("time must not be NaT.")
     date = time.astype("datetime64[D]").ravel()
@@ -191,6 +232,8 @@ def _validate_time(time: np.ndarray) -> None:
 
 def _warn_time(time: np.ndarray, stacklevel: int) -> None:
     """Warn, once per call and reason, about dates for which IRI-2026 is less reliable."""
+    if _all_between(time, _reliable_ms()):
+        return
     date = time.astype("datetime64[D]").ravel()
 
     early = date[date < np.datetime64("2000-01-01")]
@@ -220,7 +263,9 @@ def _parse_kp(kp: ArrayLike) -> np.ndarray:
     kp = np.asarray(kp)
     if kp.dtype.kind not in "biufO":
         raise TypeError(f"kp must be a number or an array of numbers, got dtype {kp.dtype}.")
-    kp = kp.astype("float64")
+    kp = kp.astype(_FLOAT64)
+    if kp.size == 1 and 0.0 <= kp.item() <= 9.0:
+        return kp
     bad = kp[~((kp >= 0.0) & (kp <= 9.0))]  # NaN is bad too
     if bad.size:
         message = f"Kp must be between 0 and 9, got {bad[0]}."
@@ -230,14 +275,25 @@ def _parse_kp(kp: ArrayLike) -> np.ndarray:
     return kp
 
 
+def _broadcast_to(array: np.ndarray, shape: tuple[int, ...]) -> np.ndarray:
+    """The array broadcast to the shape, C-contiguous and writable. It can be the array itself."""
+    if array.shape == shape:
+        return np.ascontiguousarray(array)
+    if shape == (1,):  # from shape ()
+        return array.reshape(shape)
+    return np.array(np.broadcast_to(array, shape), order="C")
+
+
 def _prepare_inputs(
     positions: Dict[str, np.ndarray], time: _TimeInput, kp: ArrayLike, stacklevel: int
 ) -> List[np.ndarray]:
     """
     Validate time and Kp and broadcast all inputs against each other.
 
-    Returns the three positions, year, doy, ms and Kp as C-contiguous arrays of
-    the broadcast shape (at least 1-D), in the order the C layer takes them.
+    The positions must be float32. Returns the three positions, year, doy, ms
+    (int32) and Kp (float32) as C-contiguous arrays of the broadcast shape (at
+    least 1-D), in the order the C layer takes them. _evaluate hands their
+    addresses to the library, which cannot check any of this.
     """
     _reject_masked("time", time)
     _reject_masked("kp", kp)
@@ -253,18 +309,62 @@ def _prepare_inputs(
         raise ValueError(f"Inputs cannot be broadcast to one shape: {shapes}.") from None
     _warn_time(time, stacklevel + 1)
 
-    arrays = [*positions.values(), *_time_fields(time), kp.astype("float32")]
-    return [np.ascontiguousarray(np.broadcast_to(a, shape)) for a in arrays]
+    arrays = [*positions.values(), *_time_fields(time), kp.astype(_FLOAT32)]
+    return [_broadcast_to(a, shape) for a in arrays]
 
 
-def _evaluate(lib_function: Callable, inputs: List[np.ndarray], verbose: bool) -> _DensityArrays:
-    """Call the library for inputs from _prepare_inputs."""
+def _address(array: np.ndarray) -> int:
+    """
+    Address of the data of a non-empty array.
+
+    A third of the time of array.ctypes.data. It raises TypeError if the array
+    is not C-contiguous or not writable.
+    """
+    return ct.addressof(ct.c_char.from_buffer(array))
+
+
+def _check_workers(workers: int) -> int:
+    """The number of workers as an int, or TypeError or ValueError."""
+    if type(workers) is not int:
+        try:
+            if isinstance(workers, (bool, np.bool_)):
+                raise TypeError
+            workers = operator.index(workers)
+        except TypeError:
+            raise TypeError(f"workers must be an integer, got {type(workers).__name__}.") from None
+    if workers < 1:
+        raise ValueError(f"workers must be at least 1, got {workers}.")
+    return workers
+
+
+def _call_library(
+    lib_function: Callable, inputs: Sequence[np.ndarray], outputs: Sequence[np.ndarray], verbose: bool
+) -> None:
+    """
+    Calculate at least one point. _lib_lock must be held.
+
+    The types and sizes of the arrays are not checked here, see _prepare_inputs.
+    """
+    # Addresses and not arrays: for a single point, the conversion of eleven arrays by
+    # numpy.ctypeslib.ndpointer took as long as the calculation.
+    lib_function(*[_address(a) for a in inputs], inputs[0].size,
+                 *[_address(a) for a in outputs], int(verbose))
+
+
+def _evaluate(
+    lib_function: Callable, inputs: List[np.ndarray], verbose: bool, workers: int = 1
+) -> _DensityArrays:
+    """Densities for inputs from _prepare_inputs."""
     shape, n = inputs[0].shape, inputs[0].size
-    ne, nH, nHe, nO = (np.zeros(shape, dtype="float32") for _ in range(4))
+    outputs = tuple(np.zeros(shape, dtype=_FLOAT32) for _ in range(4))
     if n > 0:
         with _lib_lock:
-            lib_function(*inputs, n, ne, nH, nHe, nO, int(verbose))
-    return ne, nH, nHe, nO
+            if workers > 1:
+                from ._workers import evaluate
+                if evaluate(lib_function, inputs, outputs, verbose, workers):
+                    return outputs
+            _call_library(lib_function, inputs, outputs, verbose)
+    return outputs
 
 
 def gcpm_v24(
@@ -274,6 +374,7 @@ def gcpm_v24(
     time: _TimeInput,
     kp: ArrayLike = 1.0,
     verbose: bool = False,
+    workers: int = 1,
 ) -> _DensityArrays:
     """
     Calculate GCPM v2.4 plasma densities at SM Cartesian positions.
@@ -297,6 +398,13 @@ def gcpm_v24(
         Planetary Kp geomagnetic index, 0-9 (default 1.0).
     verbose : bool, optional
         Print calculation progress (default False).
+    workers : int, optional
+        Number of processes among which the points are divided (default 1, the
+        calculation runs in the calling process). The densities are the same as
+        with workers=1. The first call that uses workers starts them, which
+        takes a few tenths of a second; they are kept for later calls and end
+        with the program. Fewer are used for few points, and for points that
+        follow each other along a field line, which stay in one process.
 
     Returns
     -------
@@ -310,22 +418,32 @@ def gcpm_v24(
     ------
     ValueError
         If any time or kp is out of the valid range or masked, if a time is
-        NaT, or if the inputs cannot be broadcast against each other.
+        NaT, if the inputs cannot be broadcast against each other, or if
+        workers is less than 1.
     TypeError
-        If time or kp is not of a supported type.
+        If time or kp is not of a supported type, or workers is not an integer.
+    RuntimeError
+        If the worker processes cannot be started, or if one ends unexpectedly.
+        The next call starts new ones.
     """
-    positions = {name: _position_array(a).astype("float32")
-                 for name, a in (("x", x), ("y", y), ("z", z))}
+    workers = _check_workers(workers)
+    positions = {"x": _position_array(x).astype(_FLOAT32),
+                 "y": _position_array(y).astype(_FLOAT32),
+                 "z": _position_array(z).astype(_FLOAT32)}
     inputs = _prepare_inputs(positions, time, kp, stacklevel=2)
 
     _x, _y, _z = inputs[:3]
-    if np.any(np.sqrt(_x**2 + _y**2 + _z**2) < 1.0):
+    if _x.size == 1:  # quick, but leaves what is near the limit, not finite or huge to NumPy
+        outside = 1.001 < _x.item()**2 + _y.item()**2 + _z.item()**2 < 1e30
+    else:
+        outside = False
+    if not outside and np.any(np.sqrt(_x**2 + _y**2 + _z**2) < 1.0):
         warnings.warn(
             "Some positions are inside Earth (r < 1 R_E). "
             "Results may be unphysical.",
             stacklevel=2,
         )
-    return _evaluate(_lib_gcpm_v24, inputs, verbose)
+    return _evaluate(_lib_gcpm_v24, inputs, verbose, workers)
 
 
 def _gcpm_v24_native(
@@ -335,6 +453,7 @@ def _gcpm_v24_native(
     time: _TimeInput,
     kp: ArrayLike = 1.0,
     verbose: bool = False,
+    workers: int = 1,
 ) -> _DensityArrays:
     """
     Calculate GCPM v2.4 plasma densities in native dipole coordinates.
@@ -363,6 +482,13 @@ def _gcpm_v24_native(
         Planetary Kp geomagnetic index, 0-9 (default 1.0).
     verbose : bool, optional
         Print calculation progress (default False).
+    workers : int, optional
+        Number of processes among which the points are divided (default 1, the
+        calculation runs in the calling process). The densities are the same as
+        with workers=1. The first call that uses workers starts them, which
+        takes a few tenths of a second; they are kept for later calls and end
+        with the program. Fewer are used for few points, and for points that
+        follow each other along a field line, which stay in one process.
 
     Returns
     -------
@@ -376,30 +502,43 @@ def _gcpm_v24_native(
     ------
     ValueError
         If any time or kp is out of the valid range or masked, if a time is
-        NaT, or if the inputs cannot be broadcast against each other.
+        NaT, if the inputs cannot be broadcast against each other, or if
+        workers is less than 1.
     TypeError
-        If time or kp is not of a supported type.
+        If time or kp is not of a supported type, or workers is not an integer.
+    RuntimeError
+        If the worker processes cannot be started, or if one ends unexpectedly.
+        The next call starts new ones.
     """
-    with np.errstate(invalid="ignore"):  # inf wraps to NaN
-        _amlt = np.asarray(np.mod(_position_array(amlt).astype("float64"), 24.0)).astype("float32")
-    _amlt[_amlt >= 24.0] = 0.0  # float32 rounding of values just below 24
-    positions = {"r": _position_array(r).astype("float32"), "amlt": _amlt,
-                 "alatr": _position_array(alatr).astype("float32")}
+    workers = _check_workers(workers)
+    _amlt = _position_array(amlt).astype(_FLOAT64)
+    if _amlt.size == 1 and 0.0 < _amlt.item() < 23.9:  # nothing to wrap
+        _amlt = _amlt.astype(_FLOAT32)
+    else:
+        with np.errstate(invalid="ignore"):  # inf wraps to NaN
+            _amlt = np.asarray(np.mod(_amlt, 24.0)).astype(_FLOAT32)
+        _amlt[_amlt >= 24.0] = 0.0  # float32 rounding of values just below 24
+    positions = {"r": _position_array(r).astype(_FLOAT32), "amlt": _amlt,
+                 "alatr": _position_array(alatr).astype(_FLOAT32)}
     inputs = _prepare_inputs(positions, time, kp, stacklevel=2)
 
     _r, _, _alatr = inputs[:3]
-    if np.any(_r < 1.0):
+    if _r.size == 1:  # quick, but leaves what is near a limit or not finite to NumPy
+        ordinary = _r.item() > 1.0 and abs(_alatr.item()) < 1.57
+    else:
+        ordinary = False
+    if not ordinary and np.any(_r < 1.0):
         warnings.warn(
             "Some positions are inside Earth (r < 1 R_E). "
             "Results may be unphysical.",
             stacklevel=2,
         )
-    if np.any(np.abs(_alatr) > np.pi / 2):
+    if not ordinary and np.any(np.abs(_alatr) > np.pi / 2):
         warnings.warn(
             "Some alatr values are outside [-pi/2, pi/2] radians.",
             stacklevel=2,
         )
-    return _evaluate(_lib_gcpm_v24_native, inputs, verbose)
+    return _evaluate(_lib_gcpm_v24_native, inputs, verbose, workers)
 
 
 # Attach native() as an attribute of gcpm_v24 for clean call syntax:

@@ -9,6 +9,16 @@
   densities are returned in the broadcast shape, which can have any number of dimensions.
 - `time` also accepts `datetime.date` (midnight UTC), timezone-aware datetimes, and strings with `Z` or
   a UTC offset. Times with a time zone are converted to UTC.
+- `workers=N` for `gcpm_v24`, `gcpm_v24.native`, `plot_equator_slice` and `plot_meridian_slice` divides
+  the points among N processes. The densities are the same as with `workers=1` to the last bit, also where
+  the model carries a fit over from one point to the next on its field line: the points are divided only
+  between different field lines, times or Kp. Compared with 1, 2, 3 and 8 workers: ten workloads (257,472
+  values), and random pieces of field lines, also at the edge of the polar cap, with nearly every allowed
+  division used (1.7 million points). With the AVX2 library an equatorial slice of
+  25,284 points takes 0.15 s with 8 workers in place of 0.97 s, a meridional slice 0.07 s in place of
+  0.43 s. The processes are started at the first such call (0.2 to 0.4 s), kept for later ones and end with
+  the program. They are new Python interpreters that import the same copy of GCPM, so scripts need no
+  `if __name__ == "__main__"` guard.
 - `tests/test_fortran_reference.py` compares electron densities with the output of the four test
   programs of the original GCPM v2.4 Fortran (radial line, field line, equatorial plane, meridional
   planes; 936 points sampled into `tests/data/gcpm_v24_fortran_output.csv`). The reference was made
@@ -140,6 +150,10 @@
   approximated: 10,068 reference points and 14,400 points in mixed order are bit-identical to the previous
   version with gfortran 7.5, 12.5 and 14.3 on x86-64. The edits of the IRI sources are listed in
   `GCPM/_native/iri-2026/README.md`.
+- A call for a single point takes about 0.06 ms in place of 0.17 ms (4 to 8 R_E on the equator, one core of
+  a Xeon Gold 6140), because the Python part of a call takes 0.03 ms in place of 0.14 ms. Results,
+  warnings and errors are the same. The arrays are handed to the library by address, and a scalar
+  time, position or Kp is checked without NumPy's array functions.
 - The bundled ionosphere model is IRI-2026 in place of IRI-2020. Sources and data files come from
   the iri2026 package (version 2026.1.0, <https://github.com/xnchu/iri2026>) and are in
   `GCPM/_native/iri-2026/`; the README in that directory lists the local edits: IRI finds

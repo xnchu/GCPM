@@ -10,6 +10,7 @@ A Python wrapper for the **Global Core Plasma Model (GCPM) v2.4** with integrate
 - Vectorized computation over arrays of positions, times and Kp
 - Two coordinate conventions: SM Cartesian and native dipole
 - Built-in equatorial and meridional slice plotting
+- Parallel calculation in several processes (`workers=N`)
 
 ## Requirements
 
@@ -149,6 +150,37 @@ Both slices have cells of 0.05 R_E, 101,136 and 56,336 of them outside the Earth
 Gold 6140 the densities take about 4 s and 1 s with AVX2 (0.04 and 0.02 ms per point), and 5 to 6 s and
 1.5 s without. The time goes as 1/`dR`².
 
+### Several processes
+
+`gcpm_v24`, `gcpm_v24.native` and the two slice plotters take `workers=N`, which divides the points
+among N processes:
+
+```python
+ne, nH, nHe, nO = gcpm_v24(x, y, z, time, kp, workers=8)
+fig = plot_equator_slice(time='2015-03-17T12:00', kp=2.0, Rmax=8.0, dR=0.05, workers=8)
+```
+
+The densities are the same as with `workers=1`, to the last bit. Times measured with the AVX2 library on a
+Xeon Gold 6140 node shared with other users, for slices with cells of 0.1 R_E out to 8 R_E (25,284 points) and for 1,500 points
+of a satellite track:
+
+| `workers` | 1 | 2 | 4 | 8 |
+|---|---|---|---|---|
+| Equatorial slice (s) | 0.97 | 0.50 | 0.26 | 0.15 |
+| Meridional slice (s) | 0.43 | 0.22 | 0.12 | 0.07 |
+| Track, 1 point per minute (ms) | 72 | 39 | 21 | 12 |
+
+How much is gained depends on the points: the model links successive points on the same or nearly the same
+field line, and these stay in one process, so one long field line does not get faster. The first call
+that uses workers also starts them, which took 0.2 to 0.4 s here. They are kept for later calls and end
+with the program. A call with fewer than 64 points runs in the calling process. More workers than CPU
+cores do not help.
+
+The call works in scripts without an `if __name__ == "__main__"` guard, and in threads. A forked process
+starts workers of its own; it must not be forked while another thread is inside a GCPM call, with workers
+or without, because its own first call would then wait forever. If the worker processes cannot be started,
+or if one ends unexpectedly, the call raises `RuntimeError`, and the next call starts new ones.
+
 ### More examples
 
 ### Field-aligned density at constant L-shell
@@ -190,7 +222,7 @@ python examples/tutorial.py
 
 ## API Reference
 
-### `gcpm_v24(x, y, z, time, kp=1.0, verbose=False)`
+### `gcpm_v24(x, y, z, time, kp=1.0, verbose=False, workers=1)`
 
 Compute plasma densities at SM Cartesian positions.
 
@@ -199,6 +231,8 @@ Compute plasma densities at SM Cartesian positions.
 | `x, y, z` | float or array | SM Cartesian coordinates (R_E) |
 | `time` | datetime64, datetime, date, str, or array of these | UTC date/time (strings in ISO-8601, e.g. `'2015-03-17T12:00'`) |
 | `kp` | float or array | Kp geomagnetic index (0–9, default 1.0) |
+| `verbose` | bool | Print the progress (default `False`) |
+| `workers` | int | Number of processes, see [Several processes](#several-processes) (default 1) |
 
 **Returns:** `(ne, nH, nHe, nO)` — number densities in cm⁻³ as float32 arrays. Positions that are not
 finite or are masked (`numpy.ma`) give NaN, as would a point where the model's plasmapause search failed to converge.
@@ -225,9 +259,9 @@ An update changes densities from a few months before the end of the old measured
 because provisional and predicted indices are replaced by measured ones.
 
 **Threads:** calls from several threads are safe but run one at a time, because the Fortran library
-keeps its state in static memory. Use separate processes to run in parallel.
+keeps its state in static memory. Use `workers` to run in parallel.
 
-### `gcpm_v24.native(r, amlt, alatr, time, kp=1.0, verbose=False)`
+### `gcpm_v24.native(r, amlt, alatr, time, kp=1.0, verbose=False, workers=1)`
 
 Same as above but in native dipole coordinates: `r` (R_E), `amlt` (MLT in hours), `alatr` (latitude, radians).
 MLT is periodic and is wrapped into [0, 24), so `amlt=-6` is the same as `amlt=18`.
