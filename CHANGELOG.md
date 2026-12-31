@@ -13,9 +13,9 @@
   the points among N processes. The densities are the same as with `workers=1` to the last bit, also where
   the model carries a fit over from one point to the next on its field line: the points are divided only
   between different field lines, times or Kp. Compared with 1, 2, 3 and 8 workers: ten workloads (257,472
-  values), and 1,600 calls with random pieces of field lines. An equatorial slice of 25,284 points takes 0.20 s with 8
-  workers in place of 1.28 s, a meridional slice, which can be divided in fewer places, 0.26 s in place of
-  0.59 s. The processes are started at the first such call (0.2 to 0.4 s), kept for later ones and end with
+  values), and random pieces of field lines, also at the edge of the polar cap, with nearly every allowed
+  division used (1.7 million points). An equatorial slice of 25,284 points takes 0.22 s with 8 workers in
+  place of 1.32 s, a meridional slice 0.11 s in place of 0.58 s. The processes are started at the first such call (0.2 to 0.4 s), kept for later ones and end with
   the program. They are new Python interpreters that import the same copy of GCPM, so scripts need no
   `if __name__ == "__main__"` guard.
 - `tests/test_fortran_reference.py` compares electron densities with the output of the four test

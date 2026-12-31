@@ -155,9 +155,9 @@ of a satellite track:
 
 | `workers` | 1 | 2 | 4 | 8 |
 |---|---|---|---|---|
-| Equatorial slice (s) | 1.28 | 0.65 | 0.35 | 0.20 |
-| Meridional slice (s) | 0.59 | 0.39 | 0.29 | 0.26 |
-| Track, 1 point per minute (ms) | 93 | 51 | 27 | 17 |
+| Equatorial slice (s) | 1.32 | 0.66 | 0.34 | 0.22 |
+| Meridional slice (s) | 0.58 | 0.30 | 0.16 | 0.11 |
+| Track, 1 point per minute (ms) | 85 | 44 | 25 | 15 |
 
 How much is gained depends on the points: the model links successive points on the same or nearly the same
 field line, and these stay in one process, so one long field line does not get faster. The first call
@@ -165,9 +165,10 @@ that uses workers also starts them, which took 0.2 to 0.4 s here. They are kept 
 with the program. A call with fewer than 64 points runs in the calling process. More workers than CPU
 cores do not help.
 
-The call works in scripts without an `if __name__ == "__main__"` guard, in threads and in forked
-processes. If a worker process ends unexpectedly the call raises `RuntimeError`, and the next call
-starts new ones.
+The call works in scripts without an `if __name__ == "__main__"` guard, and in threads. A forked process
+starts workers of its own; it must not be forked while another thread is inside a GCPM call, with workers
+or without, because its own first call would then wait forever. If the worker processes cannot be started,
+or if one ends unexpectedly, the call raises `RuntimeError`, and the next call starts new ones.
 
 ### More examples
 

@@ -423,7 +423,8 @@ def gcpm_v24(
     TypeError
         If time or kp is not of a supported type, or workers is not an integer.
     RuntimeError
-        If a worker process ends unexpectedly. The next call starts new ones.
+        If the worker processes cannot be started, or if one ends unexpectedly.
+        The next call starts new ones.
     """
     workers = _check_workers(workers)
     positions = {"x": _position_array(x).astype(_FLOAT32),
@@ -506,7 +507,8 @@ def _gcpm_v24_native(
     TypeError
         If time or kp is not of a supported type, or workers is not an integer.
     RuntimeError
-        If a worker process ends unexpectedly. The next call starts new ones.
+        If the worker processes cannot be started, or if one ends unexpectedly.
+        The next call starts new ones.
     """
     workers = _check_workers(workers)
     _amlt = _position_array(amlt).astype(_FLOAT64)

@@ -34,7 +34,8 @@ import subprocess
 import sys
 import tempfile
 import threading
-from typing import List, Optional, Sequence
+import _thread
+from typing import Callable, List, Optional, Sequence
 
 import numpy as np
 
@@ -140,6 +141,8 @@ class _Worker:
     def __init__(self) -> None:
         # NumPy's linear algebra library would start one thread per core in every worker
         env = {**os.environ, "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"}
+        if not sys.executable:
+            raise OSError("the path of the Python interpreter, sys.executable, is not set")
         # A file and not a pipe, which would block the worker when it is full
         self.stderr = tempfile.TemporaryFile()
         try:
@@ -208,7 +211,13 @@ class _Worker:
         """Close the pipes and wait for the end of the process."""
         for file in (self.process.stdin, self.process.stdout, self.stderr):
             file.close()
-        self.process.wait()
+        if self.process.returncode is None:
+            # Not Popen.wait: an interrupt in it, or in Popen.poll, can leave its lock held for ever
+            try:
+                os.waitpid(self.process.pid, 0)
+            except ChildProcessError:
+                pass  # already waited for
+            self.process.returncode = 0  # not used any more, but Popen.__del__ looks at it
 
 
 class _Pool:
@@ -218,6 +227,55 @@ class _Pool:
         self.pid = os.getpid()
         self.lock = threading.Lock()
         self.workers: List[_Worker] = []
+        # Whether the workers may be starting, calculating or ending. If that is still so when
+        # the next call begins, the end of the workers was itself interrupted.
+        self.unsettled = False
+        self.change_lock = threading.Lock()  # held by the thread that starts or ends workers
+        self.change = None  # the latest change; an earlier one that has not begun yet does nothing
+
+    def _change_workers(self, function: Callable[[Callable[[], bool]], None]) -> None:
+        """
+        Call function in another thread and wait for it. Its argument tells whether to go on.
+
+        Python handles signals in the main thread only. In it, an exception from
+        Ctrl-C inside the subprocess module could leave a process, pipes and a
+        temporary file that nobody knows of (between the start of a process and the
+        assignment of its pid). Here such an exception ends only the waiting, and the thread finishes its work.
+        """
+        change = self.change = object()
+        errors = []
+        finished = threading.Lock()
+        finished.acquire()
+
+        def run():
+            try:
+                with self.change_lock:
+                    if self.change is change:
+                        function(lambda: self.change is change)
+            except BaseException as error:
+                errors.append(error)
+            finished.release()
+
+        try:
+            # Not threading.Thread and Event, whose Python code can itself be interrupted half-way
+            _thread.start_new_thread(run, ())
+        except RuntimeError:  # no new threads, for example while the interpreter ends
+            run()
+        finished.acquire()
+        if errors:
+            raise errors[0]
+
+    def _start_workers(self, processes: int) -> None:
+        """Start workers until there are this many. They start up at the same time."""
+        def start(go_on):
+            while len(self.workers) < processes and go_on():
+                self.workers.append(_Worker())
+
+        if len(self.workers) < processes:
+            try:
+                self._change_workers(start)
+            except Exception as error:
+                raise RuntimeError(f"GCPM could not start its worker processes: {error}") from error
 
     def evaluate(self, lib_function, pieces: List[slice], inputs: List[np.ndarray],
                  warm_up: List[np.ndarray], outputs: List[np.ndarray], processes: int,
@@ -242,8 +300,10 @@ class _Pool:
 
         with self.lock:
             try:
-                while len(self.workers) < processes:  # they start up at the same time
-                    self.workers.append(_Worker())
+                if self.unsettled:
+                    self._stop_workers()
+                self.unsettled = True
+                self._start_workers(processes)
 
                 busy = {}  # file descriptor -> worker, piece
                 poll = select.poll()
@@ -273,6 +333,7 @@ class _Pool:
                         worker.receive_arrays(kind, [a[piece] for a in outputs])
                         send_next_piece(worker)
                         report(piece)
+                self.unsettled = False
             except BaseException:  # KeyboardInterrupt too: replies may still be on their way
                 self._stop_workers()
                 raise
@@ -283,19 +344,26 @@ class _Pool:
         """File name of the GCPM package in each of the running workers."""
         with self.lock:
             try:
+                self.unsettled = True
                 for worker in self.workers:
                     worker.send(_ABOUT)
-                return [os.fsdecode(worker.receive_bytes(_ABOUT)) for worker in self.workers]
+                files = [os.fsdecode(worker.receive_bytes(_ABOUT)) for worker in self.workers]
+                self.unsettled = False
+                return files
             except BaseException:
                 self._stop_workers()
                 raise
 
     def _stop_workers(self) -> None:
-        workers, self.workers = self.workers, []
-        for worker in workers:
-            worker.process.kill()  # they have nothing to save
-        for worker in workers:
-            worker.close()
+        def stop(go_on):
+            for worker in self.workers:
+                worker.process.kill()  # they have nothing to save
+            while self.workers:
+                self.workers.pop().close()
+            self.unsettled = False
+
+        self.unsettled = True
+        self._change_workers(stop)
 
     def close(self) -> None:
         """

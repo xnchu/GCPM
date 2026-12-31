@@ -7,6 +7,7 @@ import pickle
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import warnings
@@ -16,7 +17,7 @@ import pytest
 
 import GCPM
 from GCPM import _workers, gcpm_v24
-from GCPM._cuts import divide
+from GCPM._cuts import _PN, _tranhigh, divide
 from GCPM.gcpm_v24 import _prepare_inputs
 
 T0 = '2015-03-17T12:00'
@@ -83,6 +84,8 @@ def counting(*args):
     return result
 
 _workers.divide = counting
+if mode == 'dense':  # use nearly every allowed division
+    _workers._MIN_PIECE, _workers._PIECES_PER_PROCESS = 1, 10**6
 with open(name, 'rb') as f:
     calls = pickle.load(f)
 densities = []
@@ -102,7 +105,8 @@ def _run_calls(tmp_path, calls, mode):
     Make the calls (interface, points, workers) in this order in a new process, because a density can
     depend on earlier calls. Returns the bits of the densities and the numbers of divisions.
 
-    With mode 'one' all calls are made with workers=1, with 'naive' the points are divided anywhere.
+    With mode 'one' all calls are made with workers=1, with 'dense' the pieces are as short as
+    allowed, and with 'naive' the points are divided anywhere.
     """
     (tmp_path / 'calls').write_bytes(pickle.dumps(calls))
     options = _script(tmp_path, RUN_CALLS)
@@ -168,8 +172,8 @@ def test_densities_do_not_depend_on_the_number_of_workers(interface):
 
 
 OTHER = '2015-03-17T18:00'
-CAP = dict(r=4.0, lat=1.45)            # L = 275: only the polar cap model
-UNCERTAIN = dict(r=5.0, lat=1.0)       # L = 17
+CAP = dict(r=4.0, lat=1.45)        # L = 275: only the polar cap model
+UNCERTAIN = dict(r=1.0, lat=0.5)   # between r = 0.999 and 1.001
 
 
 def _field_line_calls():
@@ -253,7 +257,7 @@ def _random_track(rng):
         start = rng.integers(0, 190)
         points = _part(points, start, start + rng.integers(1, 60))
         gaps = rng.random(points[0].size) < rng.choice([0.0, 0.0, 0.1, 0.9])
-        points = _with(points, gaps, *[(np.nan, 0.0), (4.0, 1.45), (0.5, 0.0), (5.0, 1.0)][rng.integers(4)])
+        points = _with(points, gaps, *[(np.nan, 0.0), (4.0, 1.45), (0.5, 0.0), (1.0, 0.5)][rng.integers(4)])
         segments.append(points)
     return _join(*segments)
 
@@ -270,6 +274,81 @@ def test_random_segments_of_field_lines(tmp_path, seed):
     out, divisions = _run_calls(tmp_path, calls, 'several')
     assert [int((a != e).sum()) for a, e in zip(out, expected)] == [0] * len(calls)
     assert max(divisions) >= 2
+
+
+def test_table_of_the_polar_cap_boundary_is_that_of_the_fortran():
+    path = os.path.join(os.path.dirname(GCPM.__file__), '_native', 'gcpm', 'gcpm_v24.for')
+    if not os.path.exists(path):
+        pytest.skip("the Fortran sources are not installed")
+    with open(path) as f:
+        lines = f.read().splitlines()
+    first = next(i for i, line in enumerate(lines) if 'DATA PN/' in line)
+    text = ''
+    for line in lines[first:]:  # fixed form: columns 7 to 72, blanks have no meaning
+        text += line[6:72].replace(' ', '')
+        if line.rstrip().endswith('/'):
+            break
+    values = np.array([float(v) for v in text.split('/')[1].split(',')])
+    assert values.size == 720
+    np.testing.assert_array_equal(_PN, values.reshape(10, 72))
+
+
+def _below(value):
+    return np.nextafter(np.float32(value), np.float32(0))
+
+
+# MLT and Kp: the ends and nodes of the table (every 1/3 h), between them, and Kp just below a
+# whole number, where kp + 1 is rounded up in real*4
+BOUNDARY = [(0.0, 0.0), (0.0, 9.0), (1 / 3, 2.0), (5.0, 2.7), (8.1, 9.0), (12.5, 0.4), (13.0, 0.0),
+            (13.3, _below(1)), (20.0, _below(2)), (6.0, _below(8)), (6.0, _below(3)), (23.7, 3.3),
+            (23.99, 5.5), (23.9999, 1.0)]
+
+
+@pytest.mark.parametrize('mlt, kp', BOUNDARY)
+def test_polar_cap_boundary_is_that_of_the_library(mlt, kp):
+    # Beyond tranhigh the trough model is left out. Its weight there is still 0.1%, so the density
+    # at a fixed r has a jump, which stands out if L goes in steps of 0.001.
+    expected = _tranhigh(np.array([mlt]), np.array([kp], dtype='f4'))[0]
+    al = expected + np.arange(-300, 301) * 1e-3
+    ne = gcpm_v24.native(3.0, mlt, np.arccos(np.sqrt(3.0 / al)), T0, kp)[0].astype('f8')
+    jumps = np.abs(np.diff(np.log(ne)))
+    i = jumps.argmax()
+    assert jumps[i] > 3 * np.sort(jumps)[-2]
+    assert abs(0.5 * (al[i] + al[i + 1]) - expected) < 0.002
+
+
+def _random_track_at_the_boundary(rng):
+    """Some hundred points on field lines at tranhigh, where the kind of a point changes, and others."""
+    segments = []
+    mlt, kp = BOUNDARY[rng.integers(len(BOUNDARY))]
+    while sum(segment[0].size for segment in segments) < 500:
+        if rng.random() < 0.4:
+            mlt, kp = BOUNDARY[rng.integers(len(BOUNDARY))]
+        if rng.random() < 0.1:
+            mlt, kp = 24 * rng.random(), 9 * rng.random()
+        tranhigh = _tranhigh(np.array([mlt]), np.array([kp], dtype='f4'))[0]
+        n = rng.integers(1, 20)
+        offset = rng.choice([-0.05, 0.0, 0.05]) + rng.choice([-1, 1]) * rng.choice([0.0, 1e-5, 1e-4, 1e-3, 0.01])
+        # points of one field line, or each at a little different L across the boundary
+        al = tranhigh + (offset if rng.random() < 0.6 else rng.uniform(-0.08, 0.08, n))
+        al = np.full(n, 7.0) if rng.random() < 0.2 else np.full(n, al)
+        r = rng.uniform(1.05, 6.0, n)
+        segments.append((r, np.full(n, mlt), rng.choice([-1, 1]) * np.arccos(np.sqrt(r / al)),
+                         np.full(n, rng.choice([T0, T0, T0, OTHER]), dtype='datetime64[ms]'), np.full(n, kp)))
+    return _join(*segments)
+
+
+@pytest.mark.parametrize('seed', range(3))
+def test_random_segments_at_the_polar_cap_boundary(tmp_path, seed):
+    rng = np.random.default_rng(100 + seed)
+    calls = []
+    for _ in range(6):
+        interface, points = rng.choice(['native', 'cartesian']), _random_track_at_the_boundary(rng)
+        calls.append((interface, points if interface == 'native' else _cartesian(points), 3))
+    expected, _ = _run_calls(tmp_path, calls, 'one')
+    out, divisions = _run_calls(tmp_path, calls, 'dense')
+    assert [int((a != e).sum()) for a, e in zip(out, expected)] == [0] * len(calls)
+    assert min(divisions) >= 2 and sum(divisions) > 60
 
 
 def test_divisions_are_between_different_field_lines():
@@ -408,6 +487,92 @@ def test_progress(capfd):
     assert err == '' and lines[0] == '' and lines[-1] == '100.00%\n'
     percent = [float(line.strip()[:-1]) for line in lines[1:]]
     assert len(percent) > 3 and percent == sorted(percent) and 0 < percent[0] < percent[-1] == 100
+
+
+@pytest.mark.parametrize('broken', ['no interpreter', 'wrong interpreter', 'no temporary directory'])
+def test_workers_that_cannot_be_started(monkeypatch, tmp_path, broken):
+    x, y, z, time, kp = _sample(300)
+    _workers.get_pool().close()
+    with monkeypatch.context() as patch:
+        if broken == 'no temporary directory':
+            patch.setattr(tempfile, 'tempdir', str(tmp_path / 'missing'))
+        else:
+            path = None if broken == 'no interpreter' else str(tmp_path / 'missing')
+            patch.setattr(sys, 'executable', path)
+        for _ in range(2):
+            with pytest.raises(RuntimeError, match="^GCPM could not start its worker processes: ") as info:
+                gcpm_v24(x, y, z, time, kp, workers=2)
+            assert isinstance(info.value.__cause__, OSError)
+    assert _pids() == []
+    assert np.isfinite(gcpm_v24(x, y, z, time, kp, workers=2)).all()
+
+
+def test_interrupts_while_the_workers_are_started_leave_nothing(tmp_path):
+    # Ctrl-C at any moment, most of them in the subprocess and tempfile modules. A timer signal
+    # stands in for it. Some interrupts come again while the workers are being ended. Not with
+    # Python 3.8 and 3.9: there an interrupt at the end of a "with lock:" can leave the lock held.
+    options = _script(tmp_path, """
+import os, random, signal, subprocess, sys
+import numpy as np
+from GCPM import _workers, gcpm_v24
+args = np.linspace(2, 6, 1000), 0.0, 0.0, '2015-03-17T12:00'
+expected = np.array(gcpm_v24(*args))
+
+def interrupt(*_):
+    raise KeyboardInterrupt
+
+def left():
+    children = subprocess.run(['ps', '-o', 'stat=,comm=', '--ppid', str(os.getpid())], stdout=subprocess.PIPE)
+    return (len(os.listdir('/proc/self/fd')), len(children.stdout.splitlines()), len(os.listdir('tmp')))
+
+before = left()
+signal.signal(signal.SIGALRM, interrupt)
+random.seed(1)
+interrupted = 0
+again = [0, 0.001] if sys.version_info >= (3, 10) else [0]
+for i in range(150):
+    try:
+        try:
+            signal.setitimer(signal.ITIMER_REAL, random.uniform(1e-4, 0.012), random.choice(again))
+            gcpm_v24(*args, workers=3)
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+    except KeyboardInterrupt:
+        interrupted += 1
+    signal.setitimer(signal.ITIMER_REAL, 0)
+    if i % 30 == 0:
+        assert np.array_equal(gcpm_v24(*args, workers=3), expected)
+_workers.get_pool().close()
+assert left() == before, (before, left())
+print(interrupted)
+""")
+    (tmp_path / 'tmp').mkdir()
+    options['env']['TMPDIR'] = str(tmp_path / 'tmp')
+    if not os.path.isdir('/proc/self/fd'):
+        pytest.skip("needs /proc")
+    result = subprocess.run(timeout=120, **options)
+    # Python itself prints and ignores an interrupt that comes in a __del__, so stderr may have text
+    assert result.returncode == 0, result.stderr
+    assert int(result.stdout) > 100
+
+
+def test_interrupt_while_the_workers_are_ended(monkeypatch):
+    x, y, z, time, kp = _sample(300)
+    expected = _bits(gcpm_v24(x, y, z, time, kp))
+    pids = _warm_pool(3)
+    original = _workers._Worker.close
+
+    def interrupted(worker):
+        original(worker)
+        raise KeyboardInterrupt
+
+    os.kill(pids[0], signal.SIGKILL)
+    with monkeypatch.context() as patch:
+        patch.setattr(_workers._Worker, 'close', interrupted)
+        with pytest.raises(KeyboardInterrupt):
+            gcpm_v24(x, y, z, time, kp, workers=3)
+    assert np.array_equal(_bits(gcpm_v24(x, y, z, time, kp, workers=3)), expected)
+    assert not set(_pids()) & set(pids) and not any(_running(pid) for pid in pids)
 
 
 def test_threads_do_not_mix_replies():
