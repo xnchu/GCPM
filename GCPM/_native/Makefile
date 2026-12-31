@@ -25,6 +25,10 @@ endif
 # faster, and it replaces calls of the scalar sin, cos and pow by the vector
 # versions of glibc (libmvec), which may round differently.
 AVX2_FLAGS = -mavx2 -ffp-contract=off -ftree-vectorize
+# For the Fortran only: with -nostdinc gfortran (10 and later) does not read the
+# glibc file that declares the vector versions, so no loop of this library calls
+# them, whatever the version of gfortran decides to vectorise.
+AVX2_FFLAGS = $(AVX2_FLAGS) -nostdinc
 ifeq ($(shell uname -m), x86_64)
     LIBRARIES = lib lib_avx2
 else
@@ -51,9 +55,9 @@ lib: obj
 	         gcpm_core.o iri-2026/*.o xform/*.o gcpm/*.o
 
 obj_avx2:
-	cd iri-2026 && $(MAKE) avx2 AVX2_FLAGS="$(AVX2_FLAGS)"
-	cd xform && $(MAKE) avx2 AVX2_FLAGS="$(AVX2_FLAGS)"
-	cd gcpm && $(MAKE) avx2 AVX2_FLAGS="$(AVX2_FLAGS)"
+	cd iri-2026 && $(MAKE) avx2 AVX2_FLAGS="$(AVX2_FFLAGS)"
+	cd xform && $(MAKE) avx2 AVX2_FLAGS="$(AVX2_FFLAGS)"
+	cd gcpm && $(MAKE) avx2 AVX2_FLAGS="$(AVX2_FFLAGS)"
 	$(CC) -O2 $(AVX2_FLAGS) -c -fPIC gcpm_core.c -o gcpm_core_avx2.o
 
 lib_avx2: obj_avx2

@@ -82,4 +82,5 @@ On x86-64 the sources are compiled a second time for `gcpm_v24_avx2.so`, with
 to `avx2/`. The densities are the same to the last bit as those of `gcpm_v24.so`. This needs
 `-ffp-contract=off`, and no `-mfma`: with fused multiply-add most densities change. Do not use `-O3`
 either: gfortran then calls the vector versions of `sin`, `cos` and `pow` in glibc, which may round
-differently, and it is hardly faster.
+differently, and it is hardly faster. For the same reason the Fortran of this library is compiled with
+`-nostdinc`: gfortran 10 and later then does not read the glibc file that declares those vector versions.
