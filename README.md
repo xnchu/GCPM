@@ -38,6 +38,16 @@ The `FC` and `CC` environment variables are not used, because on many systems th
 that cannot build this library (Intel's `ifx`, for example). When building by hand, pass the
 compilers to make: `make -C GCPM/_native FC=gfortran-14 CC=gcc-14`.
 
+On x86-64 a second library, `gcpm_v24_avx2.so`, is compiled from the same sources with AVX2
+instructions. GCPM uses it if the CPU has AVX2, and `gcpm_v24.so` on all other CPUs. Both give the same
+densities to the last bit; with AVX2 a calculation takes about 3/4 of the time. Set `GCPM_AVX2=0` in the
+environment before importing GCPM to use `gcpm_v24.so` in any case. This command shows which library is
+in use (please include its output in bug reports):
+
+```bash
+python -c "from GCPM import _loader; print(_loader._lib_name, _loader._lib_path)"
+```
+
 The path of the installed package must not be very long: IRI-2026 limits the path of
 `GCPM/_native/` to 236 bytes, and importing GCPM from a longer one raises `ImportError`.
 
@@ -136,7 +146,8 @@ fig.savefig("meridional.png", dpi=150)
 | ![Equatorial](examples/figures/tutorial_equatorial_slice.png) | ![Meridional](examples/figures/tutorial_meridional_slice.png) |
 
 Both slices have cells of 0.05 R_E, 101,136 and 56,336 of them outside the Earth. On one core of a Xeon
-Gold 6140 the densities take about 6 s and 1.5 s (0.06 and 0.03 ms per point). The time goes as 1/`dR`².
+Gold 6140 the densities take about 4 s and 1 s with AVX2 (0.04 and 0.02 ms per point), and 5 to 6 s and
+1.5 s without. The time goes as 1/`dR`².
 
 ### More examples
 

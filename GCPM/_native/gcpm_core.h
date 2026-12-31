@@ -18,6 +18,10 @@
 #define GCPM_ABI_VERSION 2
 int gcpm_abi_version(void);
 
+/* 1 if the CPU and the operating system support AVX2, 0 if not or if the CPU is
+   not x86-64. _loader.py asks gcpm_v24.so before it loads gcpm_v24_avx2.so. */
+int gcpm_cpu_has_avx2(void);
+
 /* Global path variable for IRI-2026 data files */
 char *gcpm_lib_path;
 

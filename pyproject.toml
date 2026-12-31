@@ -53,11 +53,12 @@ include-package-data = false
 include = ["GCPM*"]
 namespaces = false
 
-# What the installed package needs at run time: the compiled library and the
-# IRI data files.
+# What the installed package needs at run time: the compiled library, the
+# one for CPUs with AVX2 (x86-64 only), and the IRI data files.
 [tool.setuptools.package-data]
 GCPM = [
     "_native/gcpm_v24.so",
+    "_native/gcpm_v24_avx2.so",
     "_native/iri-2026/*.dat",
     "_native/iri-2026/*.asc",
     "_native/iri-2026/LICENSE-IRI.txt",

@@ -76,3 +76,10 @@ The other sources and all data files are unchanged.
 densities are the same to the last bit as without optimisation (x86-64; gfortran 7.5, 12.5 and 14.3).
 Do not add `-Ofast` or `-ffast-math`, which change the order of operations, or `-march=native`, which
 makes the results depend on the computer the library is built on.
+
+On x86-64 the sources are compiled a second time for `gcpm_v24_avx2.so`, with
+`-mavx2 -ffp-contract=off -ftree-vectorize` added (`AVX2_FLAGS` in `../Makefile`); the object files go
+to `avx2/`. The densities are the same to the last bit as those of `gcpm_v24.so`. This needs
+`-ffp-contract=off`, and no `-mfma`: with fused multiply-add most densities change. Do not use `-O3`
+either: gfortran then calls the vector versions of `sin`, `cos` and `pow` in glibc, which may round
+differently, and it is hardly faster.

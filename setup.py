@@ -26,7 +26,7 @@ def _compiler_arguments():
 
 
 class CustomBuild(build_py):
-    """Compile gcpm_v24.so before installing Python files."""
+    """Compile gcpm_v24.so (and gcpm_v24_avx2.so on x86-64) before installing Python files."""
 
     def run(self):
         native_dir = os.path.join(os.path.dirname(__file__), 'GCPM', '_native')
@@ -40,7 +40,7 @@ class BinaryDistribution(Distribution):
     Mark the distribution as platform specific.
 
     The package has no extension modules, so setuptools would treat it as
-    pure Python, but it contains gcpm_v24.so.
+    pure Python, but it contains compiled libraries.
     """
 
     def has_ext_modules(self):

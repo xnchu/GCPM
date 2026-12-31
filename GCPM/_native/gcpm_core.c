@@ -8,6 +8,15 @@ int gcpm_abi_version(void) {
     return GCPM_ABI_VERSION;
 }
 
+int gcpm_cpu_has_avx2(void) {
+#if defined(__x86_64__)
+    __builtin_cpu_init();
+    return __builtin_cpu_supports("avx2") ? 1 : 0;
+#else
+    return 0;
+#endif
+}
+
 void gcpm_set_shortcuts(int on) {
     iri_sm_shortcuts_(&on);
 }

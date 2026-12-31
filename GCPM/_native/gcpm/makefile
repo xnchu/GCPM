@@ -2,9 +2,18 @@
 # (see ../Makefile).
 FC = gfortran
 
+GFORTRAN_FLAGS = -O2 -w -c -fPIC -fno-automatic -fd-lines-as-comments --std=legacy
+
+.PHONY: all avx2 clean
+
 all:
-	$(FC) -O2 -w -c -fPIC -fno-automatic -fd-lines-as-comments \
-		--std=legacy *.for
+	$(FC) $(GFORTRAN_FLAGS) *.for
+
+# The same with AVX2_FLAGS added, which ../Makefile sets. The object files go to avx2/.
+avx2:
+	mkdir -p avx2
+	cd avx2 && $(FC) $(GFORTRAN_FLAGS) $(AVX2_FLAGS) ../*.for
 
 clean:
 	rm -f *.o
+	rm -rf avx2

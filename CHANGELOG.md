@@ -17,6 +17,13 @@
   planes within 25% at 89% of the points and within a factor of 3 everywhere. Inside 6 R_E the
   equatorial reference is higher by a factor of up to 1.65, which is the seasonal and solar cycle
   term that the original code calculated only for the first point of a run (fixed in 0.2.0).
+- A second library for x86-64 CPUs with AVX2, `gcpm_v24_avx2.so`. It is compiled from the same sources
+  with `-mavx2 -ffp-contract=off -ftree-vectorize` and used in place of `gcpm_v24.so` if the CPU has AVX2.
+  A calculation takes about 3/4 of the time (1.9 s in place of 2.6 s for 64,368 points on one core of a
+  Xeon Gold 6140), and the densities are the same to the last bit: none of 257,472 values in slices,
+  satellite tracks and random positions differs, with gfortran 7.5, 12.5 and 14.3. Other CPUs and
+  computers use `gcpm_v24.so`, which is built as before. `GCPM_AVX2=0` in the environment keeps
+  `gcpm_v24.so` in use; `GCPM._loader._lib_name` and `_lib_path` tell which one is loaded.
 
 ### Fixed
 - Densities along field lines above the ionosphere were far too high: by a median factor of about
